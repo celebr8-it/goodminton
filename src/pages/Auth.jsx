@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { Mail, Lock, Loader2, ChevronRight } from 'lucide-react';
-import goodmintonIcon from '../assets/goodminton-icon.svg';
+import GoodmintonLogo from '../components/GoodmintonLogo';
 
 export default function AuthPage() {
     const [email, setEmail] = useState('');
@@ -128,26 +128,14 @@ export default function AuthPage() {
             <div style={{ position: 'relative', zIndex: 10, width: '100%', maxWidth: '420px' }}>
                 {/* Hero Header */}
                 <div style={{ textAlign: 'center', marginBottom: '40px' }}>
-                    <div style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '16px',
-                        marginBottom: '24px',
+                    <h1 style={{
+                        display: 'flex',
+                        justifyContent: 'center',
+                        marginBottom: '16px',
                         transform: `translate(${mousePosition.x * -5}px, ${mousePosition.y * -5}px)`,
                         transition: 'transform 0.3s ease-out'
                     }}>
-                        <img src={goodmintonIcon} alt="" width="56" height="56" />
-                    </div>
-                    <h1 style={{
-                        fontSize: '48px',
-                        fontWeight: 800,
-                        background: 'linear-gradient(135deg, #F8FAFC 0%, #94A3B8 100%)',
-                        WebkitBackgroundClip: 'text',
-                        WebkitTextFillColor: 'transparent',
-                        marginBottom: '16px',
-                        letterSpacing: '-1px'
-                    }}>
-                        Goodminton
+                        <GoodmintonLogo dark large />
                     </h1>
                     <p style={{
                         fontSize: '18px',

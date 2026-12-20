@@ -69,13 +69,14 @@ export class GroupService {
   }
 
   /**
-   * Get group tournaments
+   * Get non-archived group tournaments
    */
   static async getGroupTournaments(groupId) {
     const { data, error } = await supabase
       .from("tournaments")
       .select("*")
       .eq("group_id", groupId)
+      .eq("archived", false)
       .order("created_at", { ascending: false });
 
     if (error) throw error;

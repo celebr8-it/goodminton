@@ -55,6 +55,7 @@ create table public.tournaments (
   group_id uuid references public.groups(id) on delete cascade not null,
   name text not null,
   status text check (status in ('draft', 'active', 'completed')) default 'draft',
+  archived boolean not null default false,
   scoring_type scoring_type_enum default 'standard_21',
   win_points int default 21,
   max_sets int default 3,

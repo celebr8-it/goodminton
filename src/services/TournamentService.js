@@ -84,7 +84,7 @@ export class TournamentService {
   }
 
   /**
-   * Get all tournaments for a user (from groups they belong to)
+   * Get non-archived tournaments for a user (from groups they belong to)
    * @param {string} userId - User ID
    * @returns {Promise<Array>} Array of tournaments with group info
    */
@@ -103,11 +103,12 @@ export class TournamentService {
       return [];
     }
 
-    // Get all tournaments for those groups
+    // Get non-archived tournaments for those groups
     const { data, error } = await supabase
       .from("tournaments")
       .select("*, groups(name, image_url)")
       .in("group_id", groupIds)
+      .eq("archived", false)
       .order("created_at", { ascending: false });
 
     if (error) throw error;

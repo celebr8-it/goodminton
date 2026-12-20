@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Users, Shuffle, BarChart3, ChevronRight, Zap, Target, Award } from 'lucide-react';
-import goodmintonIcon from '../assets/goodminton-icon.svg';
+import GoodmintonLogo from '../components/GoodmintonLogo';
 
 const LandingPage = () => {
     const navigate = useNavigate();
@@ -132,19 +132,16 @@ const LandingPage = () => {
                     right: 0,
                     padding: '20px 32px',
                     display: 'flex',
+                    gap: '12px',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     zIndex: 20
                 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <img src={goodmintonIcon} alt="" width="32" height="32" />
-                        <span style={{ fontSize: '20px', fontWeight: 700, color: '#F8FAFC' }}>
-                            Goodminton
-                        </span>
-                    </div>
+                    <GoodmintonLogo dark />
                     <button
                         onClick={() => navigate('/auth')}
                         style={{
+                            flexShrink: 0,
                             padding: '10px 20px',
                             background: 'rgba(255, 255, 255, 0.1)',
                             border: '1px solid rgba(255, 255, 255, 0.2)',

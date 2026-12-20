@@ -5,8 +5,7 @@ import { useTheme } from '../lib/ThemeContext';
 import { useAuth } from '../lib/AuthContext';
 import { supabase } from '../lib/supabase';
 import { UserService } from '../services/UserService';
-import goodmintonIcon from '../assets/goodminton-icon.svg';
-import clsx from 'clsx';
+import GoodmintonLogo from './GoodmintonLogo';
 
 const Layout = ({ children }) => {
     const location = useLocation();
@@ -42,21 +41,15 @@ const Layout = ({ children }) => {
                     margin: '0 auto',
                     padding: '12px 20px',
                     display: 'flex',
+                    gap: '12px',
                     alignItems: 'center',
                     justifyContent: 'space-between'
                 }}>
-                    <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: '12px', textDecoration: 'none' }}>
-                        <img src={goodmintonIcon} alt="" width="32" height="32" />
-                        <span style={{
-                            fontSize: '20px',
-                            fontWeight: 700,
-                            color: 'var(--accent-primary)'
-                        }}>
-                            Goodminton
-                        </span>
+                    <Link to="/" style={{ minWidth: 0 }}>
+                        <GoodmintonLogo dark={theme === 'dark'} />
                     </Link>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                         <button
                             onClick={toggleTheme}
                             style={{
