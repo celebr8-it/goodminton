@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Trophy, Users, Home, Moon, Sun, LogOut, Map } from 'lucide-react';
+import { Trophy, Users, Home, Moon, Sun, LogOut, Map, BarChart3 } from 'lucide-react';
 import { useTheme } from '../lib/ThemeContext';
 import { useAuth } from '../lib/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -16,11 +16,17 @@ const Layout = ({ children }) => {
         { icon: Home, label: 'Home', path: '/' },
         { icon: Users, label: 'Groups', path: '/groups' },
         { icon: Trophy, label: 'Tournaments', path: '/tournaments' },
+        { icon: BarChart3, label: 'Analytics', path: '/analytics' },
     ];
 
     if (UserService.isAdmin(user)) {
         navItems.push({ icon: Map, label: 'Users', path: '/user-map' });
     }
+
+    const activePath = path => location.pathname === path ||
+        (path === '/' && location.pathname === '/home') ||
+        (path !== '/' && location.pathname.startsWith(path + '/')) ||
+        (path === '/analytics' && (location.pathname === '/profile' || location.pathname.startsWith('/players/')));
 
     const handleLogout = async () => {
         await supabase.auth.signOut();
@@ -49,6 +55,11 @@ const Layout = ({ children }) => {
                         <GoodmintonLogo dark={theme === 'dark'} />
                     </Link>
 
+                    <nav aria-label="Main" className="desktop-navigation">
+                        {navItems.map(({ path, label }) => <Link key={path} to={path}
+                            aria-current={activePath(path) ? 'page' : undefined}>{label}</Link>)}
+                    </nav>
+
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                         <button
                             onClick={toggleTheme}
@@ -68,9 +79,9 @@ const Layout = ({ children }) => {
                             {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
                         </button>
 
-                        <div className="avatar avatar-sm">
+                        <Link to="/profile" className="avatar avatar-sm" aria-label="My profile">
                             {user?.email?.charAt(0).toUpperCase() || 'U'}
-                        </div>
+                        </Link>
 
                         <button
                             onClick={handleLogout}
@@ -95,7 +106,8 @@ const Layout = ({ children }) => {
 
             {/* Main Content */}
             <main style={{
-                maxWidth: '1024px',
+                maxWidth: location.pathname === '/analytics/leaderboard' ? '1880px'
+                    : location.pathname.startsWith('/analytics') ? '1180px' : '1024px',
                 margin: '0 auto',
                 padding: '24px 20px 120px 20px'
             }}>
@@ -103,7 +115,7 @@ const Layout = ({ children }) => {
             </main>
 
             {/* Bottom Navigation - Mobile */}
-            <nav className="md:hidden" style={{
+            <nav aria-label="Main" className="md:hidden" style={{
                 position: 'fixed',
                 bottom: 0,
                 left: 0,
@@ -115,24 +127,26 @@ const Layout = ({ children }) => {
             }}>
                 <div style={{ display: 'flex', justifyContent: 'space-around', alignItems: 'center' }}>
                     {navItems.map((item) => {
-                        const isActive = location.pathname === item.path ||
-                            (item.path === '/groups' && location.pathname.startsWith('/groups'));
+                        const isActive = activePath(item.path);
                         const Icon = item.icon;
 
                         return (
                             <Link
                                 key={item.path}
                                 to={item.path}
+                                aria-current={isActive ? 'page' : undefined}
                                 style={{
                                     display: 'flex',
                                     flexDirection: 'column',
                                     alignItems: 'center',
                                     gap: '4px',
-                                    padding: '8px 20px',
+                                    flex: '1 1 0',
+                                    minWidth: 0,
+                                    padding: '8px 2px',
                                     borderRadius: '12px',
                                     textDecoration: 'none',
-                                    color: isActive ? 'var(--accent-primary)' : 'var(--text-muted)',
-                                    backgroundColor: isActive ? 'rgba(79, 70, 229, 0.1)' : 'transparent',
+                                    color: isActive ? 'var(--navigation-active)' : 'var(--text-muted)',
+                                    backgroundColor: isActive ? 'var(--navigation-highlight)' : 'transparent',
                                     transition: 'all 0.2s'
                                 }}
                             >

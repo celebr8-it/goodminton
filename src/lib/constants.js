@@ -45,6 +45,11 @@ export const MATCH_STATUS = {
   CANCELLED: "cancelled",
 };
 
+export const MATCH_STAGE = {
+  LEAGUE: "league",
+  PLAYOFF: "playoff",
+};
+
 // Team Types
 export const TEAM_TYPES = {
   SINGLES: 1, // 1 player

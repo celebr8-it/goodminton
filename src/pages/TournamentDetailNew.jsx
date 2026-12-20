@@ -5,7 +5,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTournament } from '../hooks/useTournament';
 import { TournamentService } from '../services/TournamentService';
 import {
@@ -25,7 +25,8 @@ import {
     Lock,
     Medal,
     Search,
-    ArrowRight
+    ArrowRight,
+    BarChart3
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import Modal, { ModalFooter } from '../components/Modal';
@@ -37,6 +38,7 @@ import { TOURNAMENT_STATUS } from '../lib/constants';
 import { formatShortLabel } from '../lib/scoringFormat';
 import { autoTeamName, firstName, playerDisplayName, teamPlayers } from '../lib/names';
 import { matchesFilters } from '../lib/matchFilters';
+import TournamentDashboard from '../components/analytics/TournamentDashboard';
 
 const ROUND_PLURAL = { 2: 'Final', 4: 'Semi-finals', 8: 'Quarter-finals' };
 const ROUND_SHORT = { 2: 'F', 4: 'SF', 8: 'QF' };
@@ -66,6 +68,8 @@ const TournamentDetailPage = () => {
         return next;
     }, { replace: true, preventScrollReset: true });
 
+    const [tab, setTab] = useState(null);
+    const requestedTab = tab ?? searchParams.get('tab');
     const {
         tournament,
         teams,
@@ -78,9 +82,7 @@ const TournamentDetailPage = () => {
         completeTournament,
         startPlayoffs,
         refetch
-    } = useTournament(tournamentId);
-
-    const [tab, setTab] = useState(null);
+    } = useTournament(tournamentId, { readOnly: requestedTab === 'analytics' });
     const [members, setMembers] = useState([]);
     const [showAddTeamModal, setShowAddTeamModal] = useState(false);
     const [newTeamName, setNewTeamName] = useState('');
@@ -171,10 +173,10 @@ const TournamentDetailPage = () => {
         !isDraft && { id: 'matches', label: 'Matches', icon: Swords, count: pendingMatches.length || null },
         !isDraft && { id: 'table', label: 'Table', icon: ListOrdered },
         phase.hasPlayoffs && { id: 'playoffs', label: 'Playoffs', icon: GitBranch },
+        { id: 'analytics', label: 'Analytics', icon: BarChart3 },
         { id: 'teams', label: 'Teams', icon: Users, count: teams.length }
     ].filter(Boolean);
     const defaultTab = isDraft ? 'teams' : phase.hasPlayoffs ? 'playoffs' : 'matches';
-    const requestedTab = tab ?? searchParams.get('tab');
     const activeTab = tabs.some(t => t.id === requestedTab) ? requestedTab : defaultTab;
 
     // ---------- actions ----------
@@ -549,7 +551,9 @@ const TournamentDetailPage = () => {
                                                 )}
                                             </div>
                                             <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                                                {teamPlayers(fullTeam).map(firstName).join(' & ')}
+                                                {teamPlayers(fullTeam).map((player, i) => <span key={player.id}>
+                                                    {i > 0 && ' & '}<Link to={'/players/' + player.id}>{firstName(player)}</Link>
+                                                </span>)}
                                             </div>
                                         </td>
                                         <td>{s.matchesPlayed}</td>
@@ -767,7 +771,7 @@ const TournamentDetailPage = () => {
                 </div>
             )}
 
-            {renderPhaseCard()}
+            {activeTab !== 'analytics' && renderPhaseCard()}
 
             {/* Tabs */}
             {tabs.length > 1 && (
@@ -780,7 +784,14 @@ const TournamentDetailPage = () => {
                                 role="tab"
                                 aria-selected={activeTab === t.id}
                                 className={`tab ${activeTab === t.id ? 'tab-active' : ''}`}
-                                onClick={() => setTab(t.id)}
+                                onClick={() => {
+                                    setTab(null);
+                                    setSearchParams(previous => {
+                                        const next = new URLSearchParams(previous);
+                                        next.set('tab', t.id);
+                                        return next;
+                                    }, { preventScrollReset: true });
+                                }}
                             >
                                 <Icon size={16} />
                                 {t.label}
@@ -795,6 +806,7 @@ const TournamentDetailPage = () => {
             {activeTab === 'table' && renderTableTab()}
             {activeTab === 'playoffs' && renderPlayoffsTab()}
             {activeTab === 'teams' && renderTeamsTab()}
+            {activeTab === 'analytics' && <TournamentDashboard {...{ tournament, teams, matches, standings }} embedded />}
 
             {/* Add Team Modal */}
             <Modal

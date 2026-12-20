@@ -5,7 +5,7 @@
  * auto-fills or explains scores reads from resolveFormat().
  */
 
-import { SCORING_TYPES } from "./constants";
+import { SCORING_TYPES } from "./constants.js";
 
 export const SET_OPTIONS = [1, 3, 5];
 export const POINT_PRESETS = [11, 15, 21, 25, 30];

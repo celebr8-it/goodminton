@@ -14,7 +14,7 @@ import { TOURNAMENT_STATUS } from "../lib/constants";
  * @param {string} tournamentId - Tournament ID
  * @returns {Object} Tournament state and operations
  */
-export function useTournament(tournamentId) {
+export function useTournament(tournamentId, { readOnly = false } = {}) {
   const [tournament, setTournament] = useState(null);
   const [teams, setTeams] = useState([]);
   const [matches, setMatches] = useState([]);
@@ -41,7 +41,7 @@ export function useTournament(tournamentId) {
 
       // Self-heal the bracket in case a result was saved by someone
       // who couldn't create the next round
-      if (matchesData.some((m) => m.stage === MATCH_STAGE.PLAYOFF)) {
+      if (!readOnly && matchesData.some((m) => m.stage === MATCH_STAGE.PLAYOFF)) {
         try {
           const { changed } = await TournamentService.syncPlayoffs(tournamentId);
           if (changed) {
@@ -72,7 +72,7 @@ export function useTournament(tournamentId) {
     } finally {
       setLoading(false);
     }
-  }, [tournamentId]);
+  }, [tournamentId, readOnly]);
 
   /**
    * Wrap an action with loading state and a data refresh

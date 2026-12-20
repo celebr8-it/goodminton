@@ -14,6 +14,7 @@ import Tournaments from '../pages/Tournaments';
 import TournamentDetail from '../pages/TournamentDetailNew';
 import MatchDetail from '../pages/MatchDetail';
 import UserMap from '../pages/UserMap';
+import Analytics from '../pages/Analytics';
 import { UserService } from '../services/UserService';
 
 /**
@@ -144,6 +145,18 @@ function AppRouter() {
                     </ProtectedRoute>
                 }
             />
+
+            <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
+            <Route path="/analytics/tournaments" element={<ProtectedRoute><Analytics section="tournaments" /></ProtectedRoute>} />
+            <Route path="/analytics/tournaments/:tournamentId" element={<ProtectedRoute><Analytics section="tournaments" /></ProtectedRoute>} />
+            <Route path="/analytics/groups" element={<ProtectedRoute><Analytics section="groups" /></ProtectedRoute>} />
+            <Route path="/analytics/groups/:groupId" element={<ProtectedRoute><Analytics section="groups" /></ProtectedRoute>} />
+            <Route path="/analytics/leaderboard" element={<ProtectedRoute><Analytics section="leaderboard" /></ProtectedRoute>} />
+            <Route path="/analytics/players" element={<ProtectedRoute><Analytics section="players" /></ProtectedRoute>} />
+            <Route path="/analytics/players/:playerId" element={<ProtectedRoute><Analytics section="players" /></ProtectedRoute>} />
+            <Route path="/analytics/compare" element={<ProtectedRoute><Analytics section="compare" /></ProtectedRoute>} />
+            <Route path="/players/:playerId" element={<ProtectedRoute><Analytics section="players" profile /></ProtectedRoute>} />
+            <Route path="/profile" element={<ProtectedRoute><Analytics section="players" profile /></ProtectedRoute>} />
 
             {/* Match Routes */}
             <Route

@@ -1237,3 +1237,22 @@ body {
 .rule-hints strong {
   color: var(--text-primary);
 }
+
+:root {
+  --navigation-active: var(--accent-primary);
+  --navigation-highlight: color-mix(in srgb, var(--theme-500) 11%, transparent);
+}
+.dark { --navigation-active: var(--theme-200); }
+.desktop-navigation { display: none; }
+@media (min-width: 768px) {
+  .desktop-navigation { display: flex; align-items: center; gap: clamp(2px, 1vw, 12px); }
+  .desktop-navigation a {
+    font-size: .875rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    padding: .5rem clamp(6px, 1vw, 14px);
+    border-radius: 10px;
+  }
+  .desktop-navigation a:hover { color: var(--text-primary); background: var(--bg-secondary); }
+  .desktop-navigation a[aria-current] { color: var(--navigation-active); background: var(--navigation-highlight); }
+}

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext';
 import { ArrowLeft, UserPlus, Trophy, Copy, Check, Plus, Users, Crown, Loader2, Trash2, AlertTriangle } from 'lucide-react';
 import Modal, { ModalFooter } from '../components/Modal';
@@ -7,10 +7,13 @@ import { GroupService } from '../services/GroupService';
 import { UserService } from '../services/UserService';
 import { formatShortLabel } from '../lib/scoringFormat';
 import { supabase } from '../lib/supabase';
+import GroupDashboard from '../components/analytics/GroupDashboard';
 
 const GroupDetail = () => {
     const { groupId } = useParams();
     const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const analyticsOpen = searchParams.get('tab') === 'analytics';
     const { user } = useAuth();
     const [group, setGroup] = useState(null);
     const [members, setMembers] = useState([]);
@@ -32,16 +35,7 @@ const GroupDetail = () => {
 
     const joinCode = groupId ? groupId.substring(0, 6).toUpperCase() : '';
 
-    useEffect(() => {
-        fetchGroupData();
-        if (isGlobalAdmin) {
-            UserService.getAllPlayers()
-                .then(data => setGlobalPlayers(data))
-                .catch(err => console.error('Error fetching global players:', err));
-        }
-    }, [groupId, isGlobalAdmin]);
-
-    const fetchGroupData = async () => {
+    const fetchGroupData = useCallback(async () => {
         try {
             const [groupData, membersData, tournamentsData, matchesData] = await Promise.all([
                 GroupService.getGroupById(groupId),
@@ -59,7 +53,16 @@ const GroupDetail = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [groupId]);
+
+    useEffect(() => {
+        fetchGroupData();
+        if (isGlobalAdmin) {
+            UserService.getAllPlayers()
+                .then(data => setGlobalPlayers(data))
+                .catch(err => console.error('Error fetching global players:', err));
+        }
+    }, [fetchGroupData, isGlobalAdmin]);
 
     const handleCopyCode = () => {
         navigator.clipboard.writeText(joinCode);
@@ -223,6 +226,20 @@ const GroupDetail = () => {
                 </div>
             </div>
 
+            <nav className="tabs" aria-label="Group detail">
+                {['Overview', 'Analytics'].map(label => {
+                    const selected = analyticsOpen === (label === 'Analytics');
+                    return <button key={label} className={`tab ${selected ? 'tab-active' : ''}`}
+                        aria-current={selected ? 'page' : undefined} onClick={() => setSearchParams(previous => {
+                            const next = new URLSearchParams(previous);
+                            next.set('tab', label.toLowerCase());
+                            return next;
+                        }, { preventScrollReset: true })}>
+                        {label}
+                    </button>;
+                })}
+            </nav>
+            {analyticsOpen ? <GroupDashboard groupId={groupId} embedded /> : <>
             {/* Members Section */}
             <div className="card section-gap">
                 <h2 className="section-title" style={{ marginBottom: '16px' }}>
@@ -241,7 +258,7 @@ const GroupDetail = () => {
                             </div>
                             <div style={{ flex: 1, minWidth: 0 }}>
                                 <p style={{ fontWeight: 500, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                    {member.full_name || 'Player'}
+                                    <Link to={`/players/${member.id}?group=${groupId}`}>{member.full_name || 'Player'}</Link>
                                 </p>
                                 <p style={{ fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                     {member.email}
@@ -397,6 +414,7 @@ const GroupDetail = () => {
                 )}
             </div>
 
+            </>}
             {/* Invite Modal */}
             <Modal
                 isOpen={showInviteModal}

@@ -39,9 +39,9 @@ const Home = () => {
             </div>
 
             <div className="card">
-                <h2 className="section-title" style={{ marginBottom: '16px' }}>Recent Activity</h2>
+                <h2 className="section-title" style={{ marginBottom: '16px' }}>Analytics</h2>
                 <div className="empty-state">
-                    <p>No recent matches. Start playing!</p>
+                    <button className="btn-secondary" onClick={() => navigate('/analytics')}>Explore match and player stats</button>
                 </div>
             </div>
         </div>
