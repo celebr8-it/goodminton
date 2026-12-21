@@ -40,7 +40,9 @@ export const AuthProvider = ({ children }) => {
                     email: user.email,
                     full_name: user.email?.split('@')[0] || 'Player'
                 },
-                { onConflict: 'id', ignoreDuplicates: false }
+                // Only create the row if it's missing: never overwrite the
+                // real name an organiser gave this player
+                { onConflict: 'id', ignoreDuplicates: true }
             );
             if (error) {
                 console.error('Error ensuring profile:', error);

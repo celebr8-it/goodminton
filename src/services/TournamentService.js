@@ -106,6 +106,16 @@ export class TournamentService {
   }
 
   /**
+   * Who can enter or fix scores: the organiser always; any signed-in player
+   * while the tournament is live. Finished and archived events are the
+   * organiser's only. (The database enforces the same rule.)
+   */
+  static canScore(tournament, user) {
+    if (this.canManage(tournament, user)) return true;
+    return !!user && tournament?.status === TOURNAMENT_STATUS.ACTIVE && !tournament?.archived;
+  }
+
+  /**
    * Create a tournament with its roster in one go (see RosterService for why
    * there is a private group behind it). Optionally creates teams too.
    * @param {Object} params

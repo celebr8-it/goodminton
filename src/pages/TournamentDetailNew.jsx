@@ -117,6 +117,8 @@ const TournamentDetailPage = () => {
     const { user } = useAuth();
     const isAdmin = UserService.isAdmin(user);
     const canManage = TournamentService.canManage(tournament, user);
+    // Live tournaments: any signed-in player can score; finished ones: organiser only
+    const canScore = TournamentService.canScore(tournament, user);
     const groupId = tournament?.group_id;
     const ownerId = tournament?.group?.owner_id;
 
@@ -519,7 +521,7 @@ const TournamentDetailPage = () => {
     const renderMatchesTab = () => (
         <div className="list-gap" style={{ gap: '20px' }}>
             <p className="sr-only" role="status" aria-live="polite">{savedNote}</p>
-            {canManage && pendingMatches.length > 0 && (
+            {canScore && pendingMatches.length > 0 && (
                 <p className="score-tip">
                     Score right here. {autofillHint(tournament)} Saved matches move down to Played; tap one to fix it.
                 </p>
@@ -585,7 +587,7 @@ const TournamentDetailPage = () => {
                                 seeds={m.stage === 'playoff' ? phase.seeds : undefined}
                                 label={m.id === nextUp?.id ? `Next up · ${matchLabel(m)}` : matchLabel(m)}
                                 highlight={m.id === nextUp?.id}
-                                canEdit={canManage}
+                                canEdit={canScore}
                                 onSaved={handleScoreSaved}
                                 onOpen={() => openMatch(m)}
                             />
@@ -616,7 +618,7 @@ const TournamentDetailPage = () => {
                                 teamsById={teamsById}
                                 seeds={m.stage === 'playoff' ? phase.seeds : undefined}
                                 label={matchLabel(m)}
-                                canEdit={canManage}
+                                canEdit={canScore}
                                 onSaved={handleScoreSaved}
                                 onOpen={() => openMatch(m)}
                             />
@@ -733,7 +735,7 @@ const TournamentDetailPage = () => {
                                             seeds={phase.seeds}
                                             label={size > 2 ? `${ROUND_SHORT[size] || 'R'}${slot + 1}` : 'Final'}
                                             highlight={m.id === nextUp?.id}
-                                            canEdit={canManage}
+                                            canEdit={canScore}
                                             onSaved={handleScoreSaved}
                                             onOpen={() => openMatch(m)}
                                         />
