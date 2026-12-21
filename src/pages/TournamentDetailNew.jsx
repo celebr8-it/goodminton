@@ -36,6 +36,7 @@ import RosterPicker from '../components/RosterPicker';
 import TeamImport from '../components/TeamImport';
 import ScoreCard from '../components/ScoreCard';
 import { rankRegulars, lastEventWithPlayers } from '../lib/roster';
+import { DEFAULT_PAIRING, describePairing, detectPairing, pairingModesFor } from '../lib/playoffPairing';
 import { autofillHint } from '../lib/scoreEntry';
 import Modal, { ModalFooter } from '../components/Modal';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -108,6 +109,9 @@ const TournamentDetailPage = () => {
     const [creatingMatch, setCreatingMatch] = useState(false);
     const [showPlayoffModal, setShowPlayoffModal] = useState(false);
     const [playoffSize, setPlayoffSize] = useState(null);
+    const [playoffMode, setPlayoffMode] = useState(DEFAULT_PAIRING);
+    // true = redo the pairings of a started bracket that has no scores yet
+    const [repairing, setRepairing] = useState(false);
     const [actionError, setActionError] = useState(null);
 
     const { user } = useAuth();
@@ -133,7 +137,6 @@ const TournamentDetailPage = () => {
     const [showPlayersModal, setShowPlayersModal] = useState(false);
     const [showImportModal, setShowImportModal] = useState(false);
     const [savedNote, setSavedNote] = useState('');
-    const [deleteConfirmText, setDeleteConfirmText] = useState('');
     const loadPickerData = useCallback(async () => {
         if (allPlayers) return;
         try {
@@ -300,8 +303,28 @@ const TournamentDetailPage = () => {
         setShowFinishModal(false);
     });
 
+    const openStartPlayoffs = () => {
+        setPlayoffSize(defaultPlayoffSize);
+        setPlayoffMode(DEFAULT_PAIRING);
+        setRepairing(false);
+        setShowPlayoffModal(true);
+    };
+
+    /** Reopen the playoff setup on a started bracket, with its current pairing */
+    const openChangePairings = () => {
+        const size = Math.max(...phase.playoffMatches.map(m => m.round_size));
+        const bySlot = phase.playoffMatches
+            .filter(m => m.round_size === size)
+            .sort((x, y) => x.bracket_slot - y.bracket_slot)
+            .map(m => [phase.seeds.get(m.team_a_id), phase.seeds.get(m.team_b_id)]);
+        setPlayoffSize(size);
+        setPlayoffMode(detectPairing(size, bySlot) || DEFAULT_PAIRING);
+        setRepairing(true);
+        setShowPlayoffModal(true);
+    };
+
     const handleStartPlayoffs = () => runWithError(async () => {
-        await startPlayoffs(playoffSize);
+        await startPlayoffs(playoffSize, playoffMode, { replace: repairing });
         setShowPlayoffModal(false);
         setTab('playoffs');
     });
@@ -458,59 +481,38 @@ const TournamentDetailPage = () => {
             );
         }
 
-        if (!isActive) return null;
+        if (!isActive || phase.hasPlayoffs) return null;
+
+        if (canStartPlayoffs && canManage) {
+            return (
+                <div className="card section-gap" style={{ padding: '16px' }}>
+                    <div className="notice notice-success" style={{ marginBottom: '12px' }}>
+                        <CheckCircle size={18} style={{ flexShrink: 0 }} />
+                        <span>League complete! Top teams can now go into the playoffs.</span>
+                    </div>
+                    <button
+                        onClick={openStartPlayoffs}
+                        className="btn-primary btn-lg btn-block"
+                    >
+                        <GitBranch size={18} />
+                        Start playoffs
+                    </button>
+                    <div style={{ textAlign: 'center', marginTop: '6px' }}>
+                        <button className="btn-link" onClick={() => setShowFinishModal(true)}>
+                            Finish without playoffs
+                        </button>
+                    </div>
+                </div>
+            );
+        }
 
         return (
-            <div className="section-gap list-gap">
-                {nextUp && activeTab !== 'matches' && (
-                    <ScoreCard
-                        key={nextUp.id}
-                        match={nextUp}
-                        tournament={tournament}
-                        teamsById={teamsById}
-                        seeds={phase.seeds}
-                        label={`Next up · ${matchLabel(nextUp)}`}
-                        highlight
-                        canEdit={canManage}
-                        onSaved={handleScoreSaved}
-                        onOpen={() => openMatch(nextUp)}
-                    />
-                )}
-
-                {!phase.hasPlayoffs && (
-                    canStartPlayoffs && canManage ? (
-                        <div className="card" style={{ padding: '16px' }}>
-                            <div className="notice notice-success" style={{ marginBottom: '12px' }}>
-                                <CheckCircle size={18} style={{ flexShrink: 0 }} />
-                                <span>League complete! Top teams can now go into the playoffs.</span>
-                            </div>
-                            <button
-                                onClick={() => { setPlayoffSize(defaultPlayoffSize); setShowPlayoffModal(true); }}
-                                className="btn-primary btn-lg btn-block"
-                            >
-                                <GitBranch size={18} />
-                                Start playoffs
-                            </button>
-                            <div style={{ textAlign: 'center', marginTop: '6px' }}>
-                                <button className="btn-link" onClick={() => setShowFinishModal(true)}>
-                                    Finish without playoffs
-                                </button>
-                            </div>
-                        </div>
-                    ) : (
-                        <button
-                            className="btn-secondary btn-block"
-                            disabled
-                            style={{ opacity: 0.65, cursor: 'not-allowed', whiteSpace: 'normal' }}
-                        >
-                            <Lock size={16} />
-                            {canStartPlayoffs
-                                ? 'League done · waiting for the organiser to start playoffs'
-                                : `Playoffs unlock after ${phase.leaguePending} more league ${phase.leaguePending === 1 ? 'match' : 'matches'}`}
-                        </button>
-                    )
-                )}
-            </div>
+            <p className="phase-hint">
+                <Lock size={14} aria-hidden="true" />
+                {canStartPlayoffs
+                    ? 'League done · waiting for the organiser to start playoffs'
+                    : `Playoffs unlock after ${phase.leaguePending} more league ${phase.leaguePending === 1 ? 'match' : 'matches'}`}
+            </p>
         );
     };
 
@@ -573,7 +575,7 @@ const TournamentDetailPage = () => {
             {visiblePending.length > 0 && (
                 <div>
                     <div className="eyebrow" style={{ marginBottom: '8px' }}>Up next · {visiblePending.length}</div>
-                    <div className="list-gap">
+                    <div className="list-gap score-list">
                         {visiblePending.map(m => (
                             <ScoreCard
                                 key={m.id}
@@ -605,7 +607,7 @@ const TournamentDetailPage = () => {
             {visiblePlayed.length > 0 && (
                 <div>
                     <div className="eyebrow" style={{ marginBottom: '8px' }}>Played · {visiblePlayed.length}</div>
-                    <div className="list-gap">
+                    <div className="list-gap score-list">
                         {visiblePlayed.map(m => (
                             <ScoreCard
                                 key={m.id}
@@ -707,10 +709,18 @@ const TournamentDetailPage = () => {
 
         return (
             <div className="list-gap" style={{ gap: '20px' }}>
+                {canChangePairings && (
+                    <div className="pairing-bar">
+                        <span>Not happy with who plays who? You can change it until the first score is in.</span>
+                        <button type="button" className="btn-secondary" onClick={openChangePairings}>
+                            <Shuffle size={16} aria-hidden="true" /> Change pairings
+                        </button>
+                    </div>
+                )}
                 {rounds.map(size => (
                     <div key={size}>
                         <div className="eyebrow" style={{ marginBottom: '8px' }}>{ROUND_PLURAL[size] || `Round of ${size}`}</div>
-                        <div className="list-gap">
+                        <div className="list-gap score-list">
                             {Array.from({ length: size / 2 }, (_, slot) => {
                                 const m = phase.playoffMatches.find(pm => pm.round_size === size && pm.bracket_slot === slot);
                                 if (m) {
@@ -729,17 +739,37 @@ const TournamentDetailPage = () => {
                                         />
                                     );
                                 }
+                                // Not created until both earlier matches are decided: show who's through so far
                                 const feeder = ROUND_SHORT[size * 2] || 'R';
+                                const sides = [0, 1].map(i => {
+                                    const from = phase.playoffMatches.find(pm => pm.round_size === size * 2 && pm.bracket_slot === slot * 2 + i);
+                                    const team = from?.winner_team_id ? teamsById.get(from.winner_team_id) : null;
+                                    return { key: `${feeder}${slot * 2 + i + 1}`, team };
+                                });
                                 return (
                                     <div key={`tbd-${size}-${slot}`} className="match-card match-card-tbd">
-                                        <div className="eyebrow" style={{ marginBottom: '6px' }}>
-                                            {size > 2 ? `${ROUND_SHORT[size] || 'R'}${slot + 1}` : 'Final'}
+                                        <div className="match-card-head">
+                                            <span className="eyebrow">
+                                                {size > 2 ? `${ROUND_SHORT[size] || 'R'}${slot + 1} · ` : ''}Up after {sides[0].key} & {sides[1].key}
+                                            </span>
+                                            <Lock size={14} aria-hidden="true" className="tbd-lock" />
                                         </div>
-                                        <div className="match-team-players" style={{ fontSize: '14px', padding: '4px 0' }}>
-                                            Winner {feeder}{slot * 2 + 1}
-                                        </div>
-                                        <div className="match-team-players" style={{ fontSize: '14px', padding: '4px 0' }}>
-                                            Winner {feeder}{slot * 2 + 2}
+                                        <div className="match-card-body">
+                                            {sides.map(({ key, team }) => (
+                                                <div key={key} className={`match-line ${team ? '' : 'is-tbd'}`}>
+                                                    <div className="match-team">
+                                                        {team && phase.seeds?.get(team.id)
+                                                            ? <span className="seed">{phase.seeds.get(team.id)}</span>
+                                                            : <span className="seed seed-tbd" aria-hidden="true">?</span>}
+                                                        <div className="match-team-text">
+                                                            <div className="match-team-name">{team ? team.name : `Winner of ${key}`}</div>
+                                                            <div className="match-team-players">
+                                                                {team ? teamPlayers(team).map(playerDisplayName).join(' & ') : `Decided when ${key} is scored`}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ))}
                                         </div>
                                     </div>
                                 );
@@ -849,7 +879,11 @@ const TournamentDetailPage = () => {
     const assignedPlayerIds = new Set(teams.flatMap(t => t.team_members?.map(tm => tm.player_id) || []));
     const availableMembers = playing.filter(m => !assignedPlayerIds.has(m.id));
     const selectedPlayers = selectedMembers.map(id => playing.find(m => m.id === id)).filter(Boolean);
-    const playoffPairings = playoffSize ? TournamentService.buildPlayoffPairings(standings, playoffSize) : [];
+    const playoffPairings = playoffSize ? TournamentService.buildPlayoffPairings(standings, playoffSize, playoffMode) : [];
+    const pairingModes = playoffSize ? pairingModesFor(playoffSize) : [];
+    // Pairings can change until the first playoff score is in
+    const canChangePairings = canManage && isActive && phase.hasPlayoffs
+        && !phase.playoffMatches.some(m => m.winner_team_id || m.match_sets?.length > 0);
     const playoffEliminated = playoffSize ? standings.slice(playoffSize) : [];
 
     const statusBadge = isCompleted
@@ -880,7 +914,7 @@ const TournamentDetailPage = () => {
                         {statusBadge}
                         {canManage && (
                             <button
-                                onClick={() => { setDeleteConfirmText(''); setShowDeleteTournamentModal(true); }}
+                                onClick={() => setShowDeleteTournamentModal(true)}
                                 className="btn-danger-ghost"
                                 style={{ padding: '8px' }}
                                 aria-label="Delete tournament"
@@ -924,7 +958,9 @@ const TournamentDetailPage = () => {
                 </div>
             )}
 
-            {renderPhaseCard()}
+            {/* Each tab shows only its own content; the phase card (start league,
+                start playoffs, champions) belongs with the matches */}
+            {(isDraft || activeTab === 'matches' || activeTab === 'playoffs') && renderPhaseCard()}
 
             {/* Tabs */}
             {tabs.length > 1 && (
@@ -1032,8 +1068,8 @@ const TournamentDetailPage = () => {
             <Modal
                 isOpen={showPlayoffModal}
                 onClose={() => setShowPlayoffModal(false)}
-                title="Start playoffs"
-                description="Top teams from the league table go into a knockout bracket. #1 plays the lowest seed."
+                title={repairing ? 'Change pairings' : 'Start playoffs'}
+                description="Top teams from the league table go into a knockout bracket. Numbers are league positions."
             >
                 <div className="eyebrow" style={{ margin: '16px 0 8px' }}>How many teams qualify?</div>
                 <div className="choice-grid">
@@ -1049,6 +1085,27 @@ const TournamentDetailPage = () => {
                         </button>
                     ))}
                 </div>
+
+                {pairingModes.length > 1 && (
+                    <>
+                        <div className="eyebrow" style={{ margin: '20px 0 8px' }} id="pairing-h">Who plays who?</div>
+                        <div className="pairing-modes" role="radiogroup" aria-labelledby="pairing-h">
+                            {pairingModes.map(mode => (
+                                <button
+                                    key={mode.id}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={playoffMode === mode.id}
+                                    className={`choice pairing-mode ${playoffMode === mode.id ? 'choice-active' : ''}`}
+                                    onClick={() => setPlayoffMode(mode.id)}
+                                >
+                                    <span className="pairing-mode-label">{mode.label}</span>
+                                    <span className="pairing-mode-pairs">{describePairing(playoffSize, mode.id)}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </>
+                )}
 
                 <div className="eyebrow" style={{ margin: '20px 0 8px' }}>
                     {TournamentService.getRoundLabel(playoffSize || 2)}{playoffSize > 2 ? 's' : ''}
@@ -1080,7 +1137,7 @@ const TournamentDetailPage = () => {
                     </button>
                     <button onClick={handleStartPlayoffs} className="btn-primary" disabled={actionLoading || !playoffSize}>
                         {actionLoading ? <Loader2 className="animate-spin" size={16} /> : <GitBranch size={16} />}
-                        Start playoffs
+                        {repairing ? 'Save pairings' : 'Start playoffs'}
                     </button>
                 </ModalFooter>
             </Modal>
@@ -1124,29 +1181,13 @@ const TournamentDetailPage = () => {
                     <li><strong>{matches.length}</strong> {matches.length === 1 ? 'match' : 'matches'}</li>
                     <li><strong>{playedCount}</strong> {playedCount === 1 ? 'result' : 'results'} entered</li>
                 </ul>
-                {playedCount > 0 && (
-                    <label className="field-label" htmlFor="delete-confirm" style={{ marginTop: 16 }}>
-                        Type the tournament name to confirm
-                        <input
-                            id="delete-confirm"
-                            className="input-field"
-                            style={{ marginTop: 8 }}
-                            value={deleteConfirmText}
-                            onChange={(e) => setDeleteConfirmText(e.target.value)}
-                            placeholder={tournament.name.trim()}
-                            autoComplete="off"
-                            autoCapitalize="off"
-                            spellCheck={false}
-                        />
-                    </label>
-                )}
                 <ModalFooter>
                     <button onClick={() => setShowDeleteTournamentModal(false)} className="btn-secondary" disabled={deleting}>
                         Keep it
                     </button>
                     <button
                         onClick={handleDeleteTournament}
-                        disabled={deleting || (playedCount > 0 && deleteConfirmText.trim().toLowerCase() !== tournament.name.trim().toLowerCase())}
+                        disabled={deleting}
                         className="btn-primary btn-danger"
                     >
                         {deleting ? <Loader2 className="animate-spin" size={16} /> : <Trash2 size={16} />}

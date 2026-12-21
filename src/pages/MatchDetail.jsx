@@ -26,7 +26,7 @@ import { MatchService } from '../services/MatchService';
 import { TournamentService, MATCH_STAGE } from '../services/TournamentService';
 import { firstName, teamPlayers } from '../lib/names';
 import { describeSetRule, formatShortLabel } from '../lib/scoringFormat';
-import { buildEntry, emptySets, draftFromMatch, cleanScore, setField, autofillOpponent, autofillHint } from '../lib/scoreEntry';
+import { buildEntry, emptySets, draftFromMatch, cleanScore, setField, autofillOpponent, autofillHint, scoringFor } from '../lib/scoreEntry';
 
 const MatchDetail = () => {
     const { matchId } = useParams();
@@ -56,7 +56,9 @@ const MatchDetail = () => {
     }, [match, format.maxSets]);
 
     /** Which set rows to show (set 3 only at 1-1), validation, and what saving would do */
-    const entry = useMemo(() => buildEntry(draft, tournament), [draft, tournament]);
+    // Playoffs get flexible rules (scores past the target are fine)
+    const rules = useMemo(() => scoringFor(tournament, match), [tournament, match]);
+    const entry = useMemo(() => buildEntry(draft, rules), [draft, rules]);
 
     if (loading) {
         return <LoadingSpinner />;
@@ -116,7 +118,7 @@ const MatchDetail = () => {
      * can only be the loser's (e.g. 15), pre-fill the winner's score (21).
      */
     const advance = (setIndex, side, value) => {
-        setDraft((prev) => autofillOpponent(setField(prev, setIndex, side, value), setIndex, side, value, tournament));
+        setDraft((prev) => autofillOpponent(setField(prev, setIndex, side, value), setIndex, side, value, rules));
         if (side === 'a') focusField(setIndex, 'b');
         else focusField(setIndex + 1, 'a');
     };
@@ -368,7 +370,7 @@ const MatchDetail = () => {
 
                         <ul className="rule-hints">
                             <li><strong>{describeSetRule(tournament)}.</strong></li>
-                            <li>{autofillHint(tournament)}</li>
+                            <li>{autofillHint(rules)}</li>
                             {format.maxSets > 1 && (
                                 <li>
                                     First to {format.setsToWin} sets wins.{' '}

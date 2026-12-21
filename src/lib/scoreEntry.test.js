@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildEntry, autofillOpponent, validateSetScore, suggestOpponentScore, draftFromMatch, cleanScore, sameAsSaved } from './scoreEntry.js';
+import { buildEntry, autofillOpponent, validateSetScore, suggestOpponentScore, draftFromMatch, cleanScore, sameAsSaved, scoringFor } from './scoreEntry.js';
 
 // 15-point single set with deuce: cap 21, the format most events use
 const fifteen = { scoring_type: 'custom', win_points: 15, max_sets: 1, deuce: true, point_cap: 21 };
@@ -57,4 +57,27 @@ test('drafts load from saved sets, and only digits are kept', () => {
     assert.equal(cleanScore('1a5x9'), '15');
     assert.equal(sameAsSaved([{ a: 15, b: 11 }], match), true);
     assert.equal(sameAsSaved([{ a: 15, b: 12 }], match), false);
+});
+
+test('playoffs can run past the cap and the target; the league cannot', () => {
+    const playoff = scoringFor(fifteen, { stage: 'playoff' });
+    const league = scoringFor(fifteen, { stage: 'league' });
+    assert.equal(league, fifteen);
+    for (const [a, b] of [[23, 21], [21, 15], [30, 28], [21, 19], [15, 9]]) {
+        assert.ok(validateSetScore(a, b, playoff).isValid, `${a}-${b} playoff`);
+    }
+    assert.equal(validateSetScore(23, 21, league).isValid, false);
+    // still not a tie, and the winner still reaches the target
+    assert.equal(validateSetScore(21, 21, playoff).isValid, false);
+    assert.equal(validateSetScore(12, 10, playoff).isValid, false);
+    // a decided playoff entry
+    const entry = buildEntry([{ a: '23', b: '21' }], playoff);
+    assert.equal(entry.winner, 'a');
+    assert.equal(entry.blocking, false);
+});
+
+test('no-deuce events also allow longer playoffs', () => {
+    const playoff = scoringFor(noDeuce, { stage: 'playoff' });
+    assert.ok(validateSetScore(32, 30, playoff).isValid);
+    assert.equal(validateSetScore(32, 30, noDeuce).isValid, false);
 });

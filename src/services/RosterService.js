@@ -13,6 +13,7 @@
  */
 
 import { supabase } from "../lib/supabase";
+import { markAfter } from "../lib/dataEvents";
 import { eventsFromRows } from "../lib/roster";
 import { tidyName } from "../lib/playerSearch";
 
@@ -184,3 +185,11 @@ export class RosterService {
     }
   }
 }
+
+// Any write refreshes cached season stats (table, titles, recaps)
+markAfter(RosterService, [
+  "createPlayer",
+  "addToRoster",
+  "removeFromRoster",
+  "createTournamentGroup",
+]);

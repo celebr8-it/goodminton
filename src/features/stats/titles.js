@@ -7,6 +7,8 @@
  * that is not tied for first. An entry is { ids, value, display, sub? }.
  */
 
+import { formatRecord } from '../../lib/record.js';
+
 export const RATE_MIN_MATCHES = 20;
 export const CLOSE_MIN = 8;
 export const DUO_MIN = 8;
@@ -55,7 +57,7 @@ function duos(season) {
     }
     return [...pairs.values()]
         .filter((r) => r.matches >= DUO_MIN)
-        .map((r) => ({ ids: r.ids, value: r.wins / r.matches, display: pct(r.wins / r.matches), sub: `${r.wins}–${r.matches - r.wins} together`, matches: r.matches }))
+        .map((r) => ({ ids: r.ids, value: r.wins / r.matches, display: pct(r.wins / r.matches), sub: `${formatRecord(r.wins, r.matches - r.wins)} together`, matches: r.matches }))
         .sort((x, y) => y.value - x.value || y.matches - x.matches);
 }
 
@@ -108,7 +110,7 @@ export function computeTitles(season) {
             name: 'The Machine',
             blurb: 'Best win rate. Wins like it is a chore.',
             rule: `Win rate, ${RATE_MIN_MATCHES}+ matches`,
-            entries: rankPlayers(players, (p) => p.winRate, (v) => pct(v), { filter: regular, sub: (p) => `${p.wins}–${p.losses}` }),
+            entries: rankPlayers(players, (p) => p.winRate, (v) => pct(v), { filter: regular, sub: (p) => formatRecord(p.wins, p.losses) }),
         },
         {
             key: 'ice',

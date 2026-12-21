@@ -12,6 +12,7 @@ import { UmpireCircle, Tick, Highlight } from '../../components/ui/Marks';
 import { EASE_OUT, EASE_IN_OUT } from '../../lib/motion';
 
 import { firstName } from './format';
+import { formatRecord } from '../../lib/record';
 const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
 const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -295,7 +296,7 @@ export function PartnerSlide({ player }) {
             </Rise>
             {duo && (
                 <Rise delay={0.9} className="recap-fine">
-                    Best duo on paper, though: <strong style={{ color: 'var(--ink)' }}>{duo.name}</strong>, {duo.wins}–{duo.losses} together.
+                    Best duo on paper, though: <strong style={{ color: 'var(--ink)' }}>{duo.name}</strong>, {formatRecord(duo.wins, duo.losses)} together.
                 </Rise>
             )}
             <Rise delay={1.2} className="recap-note">

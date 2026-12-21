@@ -17,7 +17,8 @@ import {
     setField,
     autofillOpponent,
     sameAsSaved,
-    emptySets
+    emptySets,
+    scoringFor
 } from '../lib/scoreEntry';
 import { resolveFormat } from '../lib/scoringFormat';
 
@@ -55,7 +56,9 @@ export default function ScoreCard({ match, tournament, teamsById, label, seeds, 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [savedKey, format.maxSets]);
 
-    const entry = useMemo(() => buildEntry(draft, tournament), [draft, tournament]);
+    // Playoffs get flexible rules (scores past the target are fine)
+    const rules = useMemo(() => scoringFor(tournament, match), [tournament, match]);
+    const entry = useMemo(() => buildEntry(draft, rules), [draft, rules]);
 
     if (!canEdit || !editing) {
         return (
@@ -78,7 +81,9 @@ export default function ScoreCard({ match, tournament, teamsById, label, seeds, 
         requestAnimationFrame(() => {
             const el = side === 'save' ? saveRef.current : refs.current[`${setIndex}${side}`];
             if (el) {
-                el.focus();
+                // Keep the next box clear of the phone tab bar (scroll-margin in manage.css)
+                el.focus({ preventScroll: true });
+                el.scrollIntoView({ block: 'nearest' });
                 if (el.select) el.select();
             }
         });
@@ -87,11 +92,11 @@ export default function ScoreCard({ match, tournament, teamsById, label, seeds, 
     /** Leave a box: fill the opponent if the score can only be the loser's, then move on */
     const leave = (setIndex, side, value, current = draft) => {
         const typed = setField(current, setIndex, side, value);
-        const next = autofillOpponent(typed, setIndex, side, value, tournament);
+        const next = autofillOpponent(typed, setIndex, side, value, rules);
         const filledOther = next !== typed;
         setDraft(next);
 
-        const after = buildEntry(next, tournament);
+        const after = buildEntry(next, rules);
         if (after.winner && !after.blocking) return focus(null, 'save');
         if (side === 'a' && !filledOther) return focus(setIndex, 'b');
         if (after.rows.length > setIndex + 1) return focus(setIndex + 1, 'a');
@@ -117,7 +122,7 @@ export default function ScoreCard({ match, tournament, teamsById, label, seeds, 
         setError(null);
         try {
             await TournamentService.saveMatchScore({ match, config: tournament, sets });
-            await onSaved?.({ match, sets, winner: buildEntry(sets.map((s) => ({ a: String(s.a), b: String(s.b) })), tournament).winner });
+            await onSaved?.({ match, sets, winner: buildEntry(sets.map((s) => ({ a: String(s.a), b: String(s.b) })), rules).winner });
         } catch (err) {
             setError(err.message || 'Couldn’t save. Check the connection and try again.');
         } finally {
@@ -195,7 +200,7 @@ export default function ScoreCard({ match, tournament, teamsById, label, seeds, 
                                 // tapping or tabbing away fills the winner too, like Enter does
                                 onBlur={(e) => {
                                     const value = e.currentTarget.value;
-                                    if (value) setDraft((d) => autofillOpponent(d, row.index, side, value, tournament));
+                                    if (value) setDraft((d) => autofillOpponent(d, row.index, side, value, rules));
                                 }}
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter') {

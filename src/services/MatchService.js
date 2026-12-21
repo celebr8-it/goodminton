@@ -5,6 +5,7 @@
  */
 
 import { supabase } from "../lib/supabase";
+import { markAfter } from "../lib/dataEvents";
 import { MATCH_STATUS } from "../lib/constants";
 import { resolveFormat } from "../lib/scoringFormat";
 import { validateSetScore, suggestOpponentScore } from "../lib/scoreEntry";
@@ -399,3 +400,13 @@ export class MatchService {
     return data;
   }
 }
+
+// Any write refreshes cached season stats (table, titles, recaps)
+markAfter(MatchService, [
+  "createMatch",
+  "recordSetScore",
+  "completeMatch",
+  "startMatch",
+  "deleteSet",
+  "saveMatchResult",
+]);

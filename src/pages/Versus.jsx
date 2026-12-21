@@ -15,6 +15,7 @@ import EmptyState from '../components/EmptyState';
 import { EASE_OUT, EASE_IN_OUT } from '../lib/motion';
 import '../styles/stats.css';
 
+import { formatRecord } from '../lib/record';
 const layoutSpring = { type: 'spring', duration: 0.45, bounce: 0.14 };
 const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
 const first = (name = '') => name.split(' ')[0];
@@ -114,7 +115,7 @@ function Against({ season, a, b }) {
     const verdict =
         h.a.wins === h.b.wins
             ? 'Dead level. Nobody gets bragging rights.'
-            : `${first(h.a.wins > h.b.wins ? a.name : b.name)} leads ${Math.max(h.a.wins, h.b.wins)}–${Math.min(h.a.wins, h.b.wins)}.`;
+            : `${first(h.a.wins > h.b.wins ? a.name : b.name)} leads ${formatRecord(Math.max(h.a.wins, h.b.wins), Math.min(h.a.wins, h.b.wins))}.`;
 
     return (
         <>
@@ -310,7 +311,7 @@ function Together({ season, a, b }) {
                 <div>
                     <dt>Close games</dt>
                     <dd>
-                        {t.closeWins}–{t.closeGames - t.closeWins}
+                        {formatRecord(t.closeWins, t.closeGames - t.closeWins)}
                     </dd>
                 </div>
                 <div>

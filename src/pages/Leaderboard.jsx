@@ -13,6 +13,7 @@ import { useFlipList } from '../lib/useFlipList';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import '../styles/stats.css';
 
+import { formatRecord } from '../lib/record';
 const REGULAR_MIN = 10;
 
 /** Every sortable column. `low` marks stats where smaller is better. */
@@ -335,7 +336,7 @@ export default function Leaderboard() {
                                             {row.p.id === user?.id && <span className="lb-me"> · you</span>}
                                         </span>
                                         <span className="lb-row-sub">
-                                            {row.p.wins}–{row.p.losses} · {fmt(row.p.winRate, 'pct0')}
+                                            {formatRecord(row.p.wins, row.p.losses)} · {fmt(row.p.winRate, 'pct0')}
                                             <FormDots form={form.get(row.p.id)} />
                                         </span>
                                     </span>

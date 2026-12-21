@@ -3,6 +3,7 @@ import { Search } from 'lucide-react';
 import Modal from './Modal';
 import PlayerMark from './ui/PlayerMark';
 
+import { formatRecord } from '../lib/record';
 /**
  * A slot that shows the chosen player, and opens a searchable list to pick
  * one. `exclude` greys out a player who cannot be chosen (the other slot).
@@ -41,7 +42,7 @@ export default function PlayerPicker({ players, value, onChange, exclude, label,
                 )}
                 <span className="picker-btn-text">
                     <span className="picker-btn-name">{chosen ? chosen.name : placeholder}</span>
-                    <span className="picker-btn-sub">{chosen ? `${chosen.wins}–${chosen.losses} this year` : label}</span>
+                    <span className="picker-btn-sub">{chosen ? `${formatRecord(chosen.wins, chosen.losses)} this year` : label}</span>
                 </span>
             </button>
 

@@ -107,8 +107,8 @@ export function useTournament(tournamentId) {
   );
 
   const startPlayoffs = useCallback(
-    (size) =>
-      runAction(() => TournamentService.generatePlayoffs(tournamentId, size)),
+    (size, mode, options) =>
+      runAction(() => TournamentService.generatePlayoffs(tournamentId, size, mode, options)),
     [runAction, tournamentId]
   );
 
@@ -135,9 +135,9 @@ export function useTournament(tournamentId) {
       hasPlayoffs: playoffMatches.length > 0,
       currentRound,
       championTeamId: final?.winner_team_id || null,
-      seeds: TournamentService.getPlayoffSeeds(matches),
+      seeds: TournamentService.getPlayoffSeeds(matches, standings),
     };
-  }, [matches]);
+  }, [matches, standings]);
 
   /**
    * Get tournament statistics

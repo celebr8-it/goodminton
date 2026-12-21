@@ -22,6 +22,7 @@ import { EASE_OUT, EASE_IN_OUT } from '../lib/motion';
 import '../styles/stats.css';
 import '../styles/profile.css';
 
+import { formatRecord } from '../lib/record';
 const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
 const first = (name = '') => name.split(' ')[0];
 const shortDate = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -135,11 +136,11 @@ function Hero({ pr, isMe, meInSeason, meId, season }) {
 function Numbers({ pr, season }) {
     const p = pr.player;
     const items = [
-        ['Matches', <CountUp value={p.matches} delay={0.2} />, <small> {p.wins}–{p.losses}</small>],
+        ['Matches', <CountUp value={p.matches} delay={0.2} />, <small> {formatRecord(p.wins, p.losses)}</small>],
         ['Win rate', <CountUp value={p.winRate ?? 0} format="pct0" delay={0.25} />],
         ['Cups', <CountUp value={p.titles.length} delay={0.3} />, p.runnerUps.length > 0 && <small> +{p.runnerUps.length} runner-up</small>],
         ['Events', <CountUp value={p.tournaments} delay={0.35} />, <small> of {season.totals.tournaments}</small>],
-        [`Clutch (≤${CLOSE_GAME_MARGIN} pts)`, p.closeGames ? <CountUp value={p.closeWinRate} format="pct0" delay={0.4} /> : '—', p.closeGames > 0 && <small> {p.closeWins}–{p.closeGames - p.closeWins}</small>],
+        [`Clutch (≤${CLOSE_GAME_MARGIN} pts)`, p.closeGames ? <CountUp value={p.closeWinRate} format="pct0" delay={0.4} /> : '—', p.closeGames > 0 && <small> {formatRecord(p.closeWins, p.closeGames - p.closeWins)}</small>],
         ['Point share', <CountUp value={p.scoreRate ?? 0} format="pct0" delay={0.45} />],
         ['Best run', <CountUp value={p.longestWinStreak} delay={0.5} />, <small> wins</small>],
         ['Points scored', <CountUp value={p.pointsFor} delay={0.55} />],
@@ -351,7 +352,7 @@ function SeasonPath({ pr, season }) {
                                         {r.label}
                                     </span>
                                     <span className="pc-stop-wl">
-                                        {stop.wins}–{stop.losses}
+                                        {formatRecord(stop.wins, stop.losses)}
                                     </span>
                                 </span>
                             </Link>
@@ -397,7 +398,7 @@ function People({ pr }) {
                 <h2 id="pc-people-h">The people</h2>
             </div>
             <div className="pc-people">
-                <PersonCard index={0} role="Favourite partner" icon={Heart} person={fav} to={fav && together(fav)} record={fav && `${fav.matches} together · ${fav.wins}–${fav.losses}`} empty="Plays solo, apparently." />
+                <PersonCard index={0} role="Favourite partner" icon={Heart} person={fav} to={fav && together(fav)} record={fav && `${fav.matches} together · ${formatRecord(fav.wins, fav.losses)}`} empty="Plays solo, apparently." />
                 <PersonCard index={1} role="Best duo" icon={Sparkles} person={duo} to={duo && together(duo)} record={duo && `${pct(duo.wins / duo.matches)} together · ${duo.matches} matches`} empty="Needs 5 games with someone first." />
                 <PersonCard index={2} role="Nemesis" icon={Skull} person={p.nemesis} to={p.nemesis && against(p.nemesis)} record={p.nemesis && `Lost ${p.nemesis.losses} of ${p.nemesis.matches}`} empty="No nemesis. Lucky." />
                 <PersonCard index={3} role="Favourite victim" icon={Target} person={p.victim} to={p.victim && against(p.victim)} record={p.victim && `Beat them ${p.victim.wins} of ${p.victim.matches}`} empty="Nobody beaten twice. Yet." />
@@ -416,7 +417,7 @@ function BarList({ rows, hrefOf, accent }) {
                 <span className="pc-list-name">
                     {r.name}
                     <small>
-                        {r.wins}–{r.losses}
+                        {formatRecord(r.wins, r.losses)}
                         {r.small && ' · small sample'}
                     </small>
                 </span>

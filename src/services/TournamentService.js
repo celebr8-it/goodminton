@@ -6,6 +6,8 @@ import { leagueStandings } from "../lib/leagueStandings";
  */
 
 import { supabase } from "../lib/supabase";
+import { markAfter } from "../lib/dataEvents";
+import { seedOrder, pairSeeds, DEFAULT_PAIRING } from "../lib/playoffPairing";
 import { TOURNAMENT_STATUS, SCORING_TYPES, MATCH_STAGE } from "../lib/constants";
 import { MatchService } from "./MatchService";
 import { autoTeamName } from "../lib/names";
@@ -596,52 +598,44 @@ export class TournamentService {
    * 4 → [1,4,2,3], 8 → [1,8,4,5,2,7,3,6]
    */
   static seedOrder(size) {
-    let seeds = [1, 2];
-    while (seeds.length < size) {
-      const total = seeds.length * 2 + 1;
-      seeds = seeds.flatMap((seed) => [seed, total - seed]);
-    }
-    return seeds;
+    return seedOrder(size);
   }
 
   /**
    * First-round pairings for a bracket, from the current standings
    * @param {Array} standings - Sorted standings
    * @param {number} size - Number of qualifying teams
+   * @param {string} mode - Pairing mode (see lib/playoffPairing): top-bottom, neighbours, halves
    * @returns {Array<{slot, seedA, seedB, teamA, teamB}>}
    */
-  static buildPlayoffPairings(standings, size) {
-    const order = this.seedOrder(size);
-    const pairings = [];
-    for (let slot = 0; slot < size / 2; slot++) {
-      const seedA = order[slot * 2];
-      const seedB = order[slot * 2 + 1];
-      pairings.push({
-        slot,
-        seedA,
-        seedB,
-        teamA: standings[seedA - 1]?.team,
-        teamB: standings[seedB - 1]?.team,
-      });
-    }
-    return pairings;
+  static buildPlayoffPairings(standings, size, mode = DEFAULT_PAIRING) {
+    return pairSeeds(size, mode).map(([seedA, seedB], slot) => ({
+      slot,
+      seedA,
+      seedB,
+      teamA: standings[seedA - 1]?.team,
+      teamB: standings[seedB - 1]?.team,
+    }));
   }
 
   /**
-   * Seed number (league position) of every qualified team, keyed by team id
+   * Seed number (league position) of every qualified team, keyed by team id.
+   * Read from the league table, so it is right for every pairing mode; falls
+   * back to the classic bracket order when the table isn't loaded.
    */
-  static getPlayoffSeeds(matches) {
+  static getPlayoffSeeds(matches, standings = []) {
     const playoffs = matches.filter(isPlayoff);
     if (playoffs.length === 0) return new Map();
 
     const firstRound = Math.max(...playoffs.map((m) => m.round_size));
+    const rank = new Map(standings.map((s, i) => [s.team?.id, i + 1]));
     const order = this.seedOrder(firstRound);
     const seeds = new Map();
     playoffs
       .filter((m) => m.round_size === firstRound)
       .forEach((m) => {
-        seeds.set(m.team_a_id, order[m.bracket_slot * 2]);
-        seeds.set(m.team_b_id, order[m.bracket_slot * 2 + 1]);
+        seeds.set(m.team_a_id, rank.get(m.team_a_id) ?? order[m.bracket_slot * 2]);
+        seeds.set(m.team_b_id, rank.get(m.team_b_id) ?? order[m.bracket_slot * 2 + 1]);
       });
     return seeds;
   }
@@ -650,8 +644,11 @@ export class TournamentService {
    * Generate the first playoff round from the league table.
    * @param {string} tournamentId - Tournament ID
    * @param {number} size - Number of qualifying teams (2, 4, 8, 16)
+   * @param {string} mode - Who plays who: top-bottom (1v4), neighbours (1v2), halves (1v3)
+   * @param {{replace?: boolean}} options - replace: redo the pairings of a
+   *   bracket that has started but has no scores yet
    */
-  static async generatePlayoffs(tournamentId, size) {
+  static async generatePlayoffs(tournamentId, size, mode = DEFAULT_PAIRING, { replace = false } = {}) {
     const [tournament, teams, matches] = await Promise.all([
       this.getTournamentById(tournamentId),
       this.getTournamentTeams(tournamentId),
@@ -661,10 +658,14 @@ export class TournamentService {
     if (tournament.status !== TOURNAMENT_STATUS.ACTIVE) {
       throw new Error("Playoffs can only start while the tournament is active");
     }
-    if (matches.some(isPlayoff)) {
-      throw new Error("Playoffs have already started");
+    const existing = matches.filter(isPlayoff);
+    if (existing.length > 0) {
+      if (!replace) throw new Error("Playoffs have already started");
+      if (existing.some((m) => m.winner_team_id || m.match_sets?.length > 0)) {
+        throw new Error("A playoff match already has a score. Clear it to change the pairings.");
+      }
     }
-    const pending = matches.filter((m) => !m.winner_team_id).length;
+    const pending = matches.filter((m) => !isPlayoff(m) && !m.winner_team_id).length;
     if (pending > 0) {
       throw new Error(`Finish the remaining ${pending} league matches first`);
     }
@@ -677,7 +678,15 @@ export class TournamentService {
       matches,
     });
 
-    const rows = this.buildPlayoffPairings(standings, size).map((p) => ({
+    if (existing.length > 0) {
+      const { error: clearError } = await supabase
+        .from("matches")
+        .delete()
+        .in("id", existing.map((m) => m.id));
+      if (clearError) throw clearError;
+    }
+
+    const rows = this.buildPlayoffPairings(standings, size, mode).map((p) => ({
       tournament_id: tournamentId,
       team_a_id: p.teamA.id,
       team_b_id: p.teamB.id,
@@ -829,3 +838,22 @@ export class TournamentService {
     return { championTeamId, changed };
   }
 }
+
+// Any write refreshes cached season stats (table, titles, recaps)
+markAfter(TournamentService, [
+  "createEvent",
+  "createTournament",
+  "createTeam",
+  "addTeamMember",
+  "deleteTeam",
+  "deleteAllTeams",
+  "generateRandomTeams",
+  "createTeamsFromPairs",
+  "startTournament",
+  "completeTournament",
+  "deleteTournament",
+  "saveMatchScore",
+  "createCustomMatch",
+  "generatePlayoffs",
+  "syncPlayoffs",
+]);

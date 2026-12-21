@@ -25,10 +25,18 @@ export function draftFromMatch(match, maxSets) {
 }
 
 /**
+ * The scoring rules for one match. Playoff matches are flexible: the group
+ * often plays knockouts longer than the league (to 21 in a 15-point event),
+ * so they skip the cap and deuce checks.
+ */
+export const scoringFor = (config, match) =>
+  match?.stage === "playoff" ? { ...config, playoff: true } : config;
+
+/**
  * Check one set against the format. Errors block saving (impossible under the
  * rules); warnings flag scores that break deuce etiquette but are allowed.
- * That is what lets a playoff in a 15-point event run to 21: anything up to
- * the deuce cap saves, with a gentle "double-check" note.
+ * Playoffs (config.playoff) accept any untied score once the winner reaches
+ * the target: 21–19, 23–21 or 30–28 in a 15-point event all save.
  */
 export function validateSetScore(scoreA, scoreB, config) {
   const { winPoints, deuce, cap } = resolveFormat(config);
@@ -45,7 +53,9 @@ export function validateSetScore(scoreA, scoreB, config) {
     const winner = Math.max(scoreA, scoreB);
     const loser = Math.min(scoreA, scoreB);
 
-    if (winner < winPoints) {
+    if (config?.playoff) {
+      if (winner < winPoints) errors.push(`The set winner needs at least ${winPoints} points`);
+    } else if (winner < winPoints) {
       errors.push(`The set winner needs ${winPoints} points`);
     } else if (!deuce && winner > winPoints) {
       errors.push(`No deuce in this format: the set ends at ${winPoints}`);
@@ -137,6 +147,9 @@ export function autofillOpponent(draft, setIndex, side, value, config) {
 /** "Lost to … 15–21"-style hint for the rules line under the boxes */
 export function autofillHint(config) {
   const { deuce, winPoints } = resolveFormat(config);
+  if (config?.playoff) {
+    return `Type the losing score and we fill in ${winPoints}. Playing longer? Any score past ${winPoints} is fine in playoffs.`;
+  }
   return deuce
     ? `Type the losing score: up to ${winPoints - 2} fills in ${winPoints}, ${winPoints - 1} fills in ${winPoints + 1}.`
     : `Type the losing score and we fill in ${winPoints} for the winner.`;

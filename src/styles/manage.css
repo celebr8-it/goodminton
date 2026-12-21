@@ -545,6 +545,17 @@
   cursor: default;
 }
 
+/* Score cards are tall and open into editors: give each its own space */
+.score-list {
+  gap: 18px;
+}
+
+@media (max-width: 480px) {
+  .score-list {
+    gap: 14px;
+  }
+}
+
 .score-card:active,
 .score-card:hover {
   transform: none;
@@ -727,4 +738,108 @@
   .sc-sets span {
     width: 46px;
   }
+}
+
+/* Quiet status line where the phase card has nothing to act on */
+.phase-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* A playoff match that isn't set yet: same shape as a real card, drawn in
+   pencil (dashed outline, muted text) so it reads as "coming up" */
+.match-card.match-card-tbd {
+  background: transparent;
+  border: 2px dashed var(--rule-strong);
+  box-shadow: none;
+}
+
+.match-card-tbd .match-card-head {
+  background: transparent;
+  border-bottom: 1px dashed var(--rule);
+}
+
+.match-card-tbd .eyebrow {
+  color: var(--text-muted);
+}
+
+.tbd-lock {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.match-card-tbd .match-line {
+  min-height: 56px;
+}
+
+.match-line.is-tbd .match-team-name {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.seed.seed-tbd {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+/* Phones: moving to the next score box never hides it under the tab bar */
+@media (max-width: 899px) {
+  .sc-box,
+  .sc-save {
+    scroll-margin-bottom: calc(var(--tabbar-h) + 32px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Playoff pairing presets: one row each, the pairs spelled out */
+.pairing-modes {
+  display: grid;
+  gap: 8px;
+}
+
+.choice.pairing-mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  min-height: 52px;
+  padding: 10px 14px;
+  text-align: left;
+}
+
+.pairing-mode-label {
+  font-size: 15px;
+}
+
+.pairing-mode-pairs {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  letter-spacing: 0.01em;
+}
+
+/* "Change pairings" above an unscored bracket */
+.pairing-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--sheet-2);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.pairing-bar .btn-secondary {
+  flex-shrink: 0;
 }
