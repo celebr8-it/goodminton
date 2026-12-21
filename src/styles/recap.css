@@ -166,23 +166,40 @@
   color: var(--ink-2);
 }
 
+/* Scrolls when a sheet has more than fits (taps still bubble to the stage
+   and flip the page; a vertical drag scrolls instead). Content is centred
+   with auto margins rather than justify-content, so a tall sheet starts at
+   its top instead of being clipped above the scroll origin. */
 .recap-sheet-body {
   position: relative;
   z-index: 1;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   padding: clamp(20px, 5vh, 40px) clamp(20px, 6vw, 40px) 24px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: clamp(14px, 2.6vh, 22px);
-  pointer-events: none;
 }
 
-.recap-sheet-body a,
-.recap-sheet-body button {
-  pointer-events: auto;
+.recap-sheet-body::-webkit-scrollbar {
+  display: none;
+}
+
+.recap-sheet-body > :first-child {
+  margin-top: auto;
+}
+
+.recap-sheet-body > :last-child {
+  margin-bottom: auto;
+}
+
+/* more below: fade the bottom edge so the cut reads as "keep scrolling" */
+.recap-sheet-body[data-more='true'] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent);
 }
 
 .recap-sheet-foot {
@@ -583,6 +600,97 @@
   color: var(--ink-3);
   margin-top: 10px;
   min-height: 18px;
+}
+
+/* ---- phones: give the sheet the room, shrink the chrome around it ---- */
+@media (max-width: 560px) {
+  .recap {
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .recap-top {
+    gap: 6px;
+  }
+
+  .recap-stage {
+    margin-top: 12px;
+  }
+
+  .recap-sheet-head {
+    padding: 14px 18px 2px;
+    font-size: 15px;
+  }
+
+  .recap-doodle {
+    top: 40px;
+    right: 14px;
+    width: 34px;
+    height: 34px;
+  }
+
+  .recap-sheet-body {
+    padding: 12px 20px 20px;
+    gap: clamp(12px, 2vh, 18px);
+  }
+
+  .recap-sheet-foot {
+    padding: 8px 18px 11px;
+    font-size: 13px;
+  }
+
+  .recap-lead {
+    font-size: clamp(19px, 5vw, 24px);
+  }
+
+  .recap-big {
+    font-size: clamp(68px, 20vw, 120px);
+  }
+
+  .recap-big-sm {
+    font-size: clamp(52px, 13vw, 80px);
+  }
+
+  .recap-name {
+    font-size: clamp(38px, 11vw, 60px);
+  }
+
+  .recap-note {
+    font-size: clamp(18px, 4.8vw, 22px);
+  }
+
+  .recap-cups {
+    gap: 10px;
+  }
+
+  .recap-cups li {
+    gap: 12px;
+    font-size: clamp(17px, 4.6vw, 21px);
+  }
+
+  .recap-cup-no {
+    width: 30px;
+    font-size: 15px;
+  }
+
+  .recap-person-name {
+    font-size: clamp(28px, 7.6vw, 40px);
+  }
+
+  .recap-persona {
+    font-size: clamp(34px, 9.4vw, 52px);
+  }
+
+  .recap-scorebox {
+    min-width: clamp(64px, 18vw, 96px);
+    height: clamp(64px, 18vw, 96px);
+    font-size: clamp(38px, 10.5vw, 56px);
+  }
+
+  .recap-hint {
+    font-size: 14px;
+    margin-top: 6px;
+    min-height: 16px;
+  }
 }
 
 /* ====== Recap gallery ====== */

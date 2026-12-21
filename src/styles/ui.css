@@ -641,6 +641,8 @@
 
 .home-grid {
   display: grid;
+  /* minmax(0, …): long names must ellipsize, never widen the page */
+  grid-template-columns: minmax(0, 1fr);
   gap: 44px;
 }
 

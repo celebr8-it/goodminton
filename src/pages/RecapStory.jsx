@@ -1,10 +1,11 @@
 /**
  * Year recap story: one player's season as a stack of filled-in sheets.
- * Tap right / swipe left / → for next, tap left / ← for back, hold to pause,
- * Esc to close. Each sheet auto-advances; the last one waits.
+ * Tap the right half / swipe left / → for next, tap the left half / ← for
+ * back, hold to pause, Esc to close. A long sheet scrolls; scrolling it
+ * restarts its timer. Each sheet auto-advances; the last one waits.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Pause, Play, X, RotateCcw, Link2, Check, ArrowRight } from 'lucide-react';
@@ -18,6 +19,8 @@ import { EASE_DRAWER } from '../lib/motion';
 import '../styles/recap.css';
 
 const SLIDE_MS = 8000;
+const HOLD_MS = 380; // press longer than this to pause; anything shorter is a tap
+const TAP_SLOP = 14; // px a finger may wobble and still count as a tap
 
 // each sheet is a different sticker: colour, tilt and a margin doodle
 const TONES = 6;
@@ -38,6 +41,36 @@ const sheetVariants = {
             : { x: dir > 0 ? '-45%' : '45%', rotate: dir > 0 ? -4 : 4, opacity: 0, transition: { duration: 0.4, ease: EASE_DRAWER } },
 };
 
+/**
+ * The scrollable middle of a sheet. Owns its own ref (sheets overlap while
+ * one flips away), shows a fade while there is more below, and reports
+ * user scrolls so the story can give the reader more time.
+ */
+function SheetBody({ children, onScroll }) {
+    const ref = useRef(null);
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return undefined;
+        const update = () => {
+            el.dataset.more = el.scrollTop + el.clientHeight < el.scrollHeight - 6 ? 'true' : 'false';
+        };
+        update();
+        const ro = new ResizeObserver(update);
+        ro.observe(el);
+        [...el.children].forEach((c) => ro.observe(c));
+        el.addEventListener('scroll', update, { passive: true });
+        return () => {
+            ro.disconnect();
+            el.removeEventListener('scroll', update);
+        };
+    }, []);
+    return (
+        <div ref={ref} className="recap-sheet-body" onScroll={onScroll}>
+            {children}
+        </div>
+    );
+}
+
 /** Keyed by player so switching players starts a fresh story. */
 export default function RecapStory() {
     const { playerId } = useParams();
@@ -57,6 +90,7 @@ function Story({ playerId }) {
     const [paused, setPaused] = useState(false);
     const [copied, setCopied] = useState(false);
     const progressRef = useRef(null);
+    const progressBarRef = useRef(null);
     const elapsedRef = useRef(0);
     const pointerRef = useRef(null);
 
@@ -98,6 +132,17 @@ function Story({ playerId }) {
     useEffect(() => {
         elapsedRef.current = 0;
     }, [index]);
+
+    // Progress boxes are written imperatively (the timer fills the current one),
+    // so set every box on each page turn: done before, empty after. Going back
+    // must not leave a half-filled box ahead of you.
+    useLayoutEffect(() => {
+        const boxes = progressBarRef.current?.querySelectorAll('.recap-progress-box > span');
+        boxes?.forEach((box, i) => {
+            const done = i < index || (i === index && (slide?.final || reduce));
+            box.style.transform = `scaleX(${done ? 1 : 0})`;
+        });
+    }, [index, slide, reduce, slides.length]);
 
     useEffect(() => {
         const fill = progressRef.current;
@@ -152,12 +197,12 @@ function Story({ playerId }) {
     // Tap / swipe / hold on the stage
     const onPointerDown = (e) => {
         if (e.target.closest('a, button')) return;
-        const hold = setTimeout(() => setPaused(true), 260);
+        const hold = setTimeout(() => setPaused(true), HOLD_MS);
         pointerRef.current = { x: e.clientX, y: e.clientY, t: performance.now(), hold, held: false };
         // Remember whether the hold timer fired
         pointerRef.current.markHeld = setTimeout(() => {
             if (pointerRef.current) pointerRef.current.held = true;
-        }, 260);
+        }, HOLD_MS);
     };
 
     const onPointerUp = (e) => {
@@ -176,9 +221,9 @@ function Story({ playerId }) {
             go(dx < 0 ? 1 : -1);
             return;
         }
-        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+        if (Math.abs(dx) < TAP_SLOP && Math.abs(dy) < TAP_SLOP) {
             const rect = e.currentTarget.getBoundingClientRect();
-            go(e.clientX - rect.left < rect.width * 0.3 ? -1 : 1);
+            go(e.clientX - rect.left < rect.width / 2 ? -1 : 1);
         }
     };
 
@@ -259,13 +304,10 @@ function Story({ playerId }) {
     return (
         <div className="recap" role="region" aria-roledescription="story" aria-label={`${player.name}'s ${RECAP_YEAR} recap`}>
             <div className="recap-top">
-                <div className="recap-progress" aria-hidden="true">
+                <div className="recap-progress" aria-hidden="true" ref={progressBarRef}>
                     {slides.map((s, i) => (
                         <div key={s.id} className="recap-progress-box">
-                            <span
-                                ref={i === index ? progressRef : undefined}
-                                style={{ transform: `scaleX(${i < index ? 1 : i === index ? (slide.final ? 1 : 0) : 0})` }}
-                            />
+                            <span ref={i === index ? progressRef : undefined} />
                         </div>
                     ))}
                 </div>
@@ -329,9 +371,13 @@ function Story({ playerId }) {
                                 {index + 1}/{slides.length}
                             </span>
                         </header>
-                        <div className="recap-sheet-body">
+                        <SheetBody
+                            onScroll={() => {
+                                elapsedRef.current = 0;
+                            }}
+                        >
                             <Component player={player} season={season} actions={actions} />
-                        </div>
+                        </SheetBody>
                         <footer className="recap-sheet-foot">
                             <span>{slide.label}</span>
                             <span>{paused && !slide.final ? 'Paused' : ''}</span>
@@ -341,7 +387,7 @@ function Story({ playerId }) {
             </div>
 
             <p className="recap-hint" aria-hidden="true">
-                {index === 0 ? 'Tap or press → to flip the page. Hold to pause.' : ''}
+                {index === 0 ? 'Tap the right side to flip, the left to go back. Hold to pause.' : ''}
             </p>
         </div>
     );
