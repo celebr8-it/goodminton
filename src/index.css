@@ -176,6 +176,13 @@ html {
   background: var(--paper);
 }
 
+/* the page never scrolls sideways: anything that slips past the edge is
+   clipped instead of making mobile browsers zoom the whole page out */
+html,
+body {
+  overflow-x: clip;
+}
+
 /* dot-journal paper */
 body {
   margin: 0;
