@@ -12,7 +12,7 @@ export const StatusBadge = ({ status }) =>
         <span className="badge badge-draft">Draft</span>
     );
 
-/** One tournament as a line on the sheet: date box, name, group and format, status. */
+/** One tournament as a line on the sheet: date box, name, format, status. */
 export default function TournamentRow({ tournament }) {
     const date = new Date(tournament.created_at);
     return (
@@ -24,7 +24,6 @@ export default function TournamentRow({ tournament }) {
             <span className="t-row-text">
                 <span className="t-row-name">{tournament.name}</span>
                 <span className="t-row-meta">
-                    {tournament.groups?.name ? `${tournament.groups.name} · ` : ''}
                     {formatShortLabel(tournament)}
                 </span>
             </span>

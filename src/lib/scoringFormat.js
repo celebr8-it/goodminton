@@ -128,3 +128,19 @@ export const pickerToConfig = (value) => ({
   deuce: value.custom.deuce,
   point_cap: value.custom.cap,
 });
+
+/** A saved tournament's format → picker value, e.g. to reuse the last event's rules */
+export function configToPicker(config) {
+  const f = resolveFormat(config);
+  const cap = f.deuce ? f.cap : defaultCap(f.winPoints);
+  return {
+    scoringType: f.scoringType,
+    custom: {
+      winPoints: f.winPoints,
+      maxSets: f.maxSets,
+      deuce: f.deuce,
+      cap: Math.min(cap, MAX_CAP),
+      capEdited: f.deuce && f.cap !== Math.min(defaultCap(f.winPoints), MAX_CAP),
+    },
+  };
+}

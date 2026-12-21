@@ -25,7 +25,7 @@ const Tournaments = () => {
 
     useEffect(() => {
         if (!user) return;
-        TournamentService.getUserTournaments(user.id)
+        TournamentService.getAllTournaments()
             .then(setTournaments)
             .catch((err) => setError(err.message))
             .finally(() => setLoading(false));
@@ -58,9 +58,9 @@ const Tournaments = () => {
                         <b>p. 2</b> every event
                     </div>
                     <h1 className="page-title">Tournaments</h1>
-                    <p className="page-subtitle">Every tournament you’re part of, newest first.</p>
+                    <p className="page-subtitle">Every event this season, newest first.</p>
                 </div>
-                <Link to="/groups" className="btn-primary">
+                <Link to="/tournaments/new" className="btn-primary">
                     New tournament
                 </Link>
             </div>
@@ -78,7 +78,7 @@ const Tournaments = () => {
                         title="No tournaments yet"
                         description="Nothing on the sheet yet. Set up the first one to get started."
                         action={
-                            <Link to="/groups" className="btn-primary">
+                            <Link to="/tournaments/new" className="btn-primary">
                                 New tournament
                             </Link>
                         }

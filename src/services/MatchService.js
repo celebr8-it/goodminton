@@ -7,6 +7,7 @@
 import { supabase } from "../lib/supabase";
 import { MATCH_STATUS } from "../lib/constants";
 import { resolveFormat } from "../lib/scoringFormat";
+import { validateSetScore, suggestOpponentScore } from "../lib/scoreEntry";
 
 /**
  * Match Business Logic Service
@@ -318,42 +319,7 @@ export class MatchService {
    * @returns {{isValid: boolean, errors: string[], warnings: string[]}}
    */
   static validateSetScore(scoreA, scoreB, config) {
-    const { winPoints, deuce, cap } = this.getMatchFormat(config);
-    const errors = [];
-    const warnings = [];
-
-    if (!Number.isInteger(scoreA) || !Number.isInteger(scoreB)) {
-      errors.push("Enter both scores");
-    } else if (scoreA < 0 || scoreB < 0) {
-      errors.push("Scores cannot be negative");
-    } else if (scoreA === scoreB) {
-      errors.push("A set can't end in a tie");
-    } else {
-      const winner = Math.max(scoreA, scoreB);
-      const loser = Math.min(scoreA, scoreB);
-
-      if (winner < winPoints) {
-        errors.push(`The set winner needs ${winPoints} points`);
-      } else if (!deuce && winner > winPoints) {
-        errors.push(`No deuce in this format: the set ends at ${winPoints}`);
-      } else if (deuce && winner > cap) {
-        errors.push(`Scores are capped at ${cap}`);
-      } else if (deuce) {
-        const standard =
-          (winner === winPoints && loser <= winPoints - 2) ||
-          winner - loser === 2 ||
-          (winner === cap && loser === cap - 1);
-        if (!standard) {
-          warnings.push(
-            winner === winPoints
-              ? `At ${winPoints - 1}-all you need a 2-point lead (e.g. ${winPoints + 1}–${winPoints - 1})`
-              : `After ${winPoints - 1}-all the set is won by exactly 2 (or ${cap}–${cap - 1}), please double-check`
-          );
-        }
-      }
-    }
-
-    return { isValid: errors.length === 0, errors, warnings };
+    return validateSetScore(scoreA, scoreB, config);
   }
 
   /**
@@ -361,12 +327,7 @@ export class MatchService {
    * e.g. 15 → 21 and 20 → 22 for 21-point sets with deuce. Winning scores are ambiguous.
    */
   static suggestOpponentScore(score, config) {
-    const { winPoints, deuce } = this.getMatchFormat(config);
-    if (!Number.isInteger(score) || score < 0) return null;
-    if (!deuce) return score < winPoints ? winPoints : null;
-    if (score <= winPoints - 2) return winPoints;
-    if (score === winPoints - 1) return winPoints + 1;
-    return null;
+    return suggestOpponentScore(score, config);
   }
 
   /**

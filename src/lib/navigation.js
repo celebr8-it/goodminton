@@ -1,4 +1,4 @@
-import { Home, Trophy, ListOrdered, Swords, Sparkles, Crown, Users, IdCard, Map as MapIcon } from 'lucide-react';
+import { Home, Trophy, ListOrdered, Swords, Sparkles, Crown, IdCard, Map as MapIcon } from 'lucide-react';
 
 /**
  * Top-level sections, in order. Desktop shows all of them in the header;
@@ -18,14 +18,9 @@ export const NAV_ITEMS = [
     { to: '/recap', label: 'Recap', icon: Sparkles, match: ['/recap'], tab: true },
 ];
 
-/**
- * Secondary places, kept in the account menu.
- * Groups are on their way out: when they go, delete the entry here and the
- * /groups routes, nothing else in the shell depends on them.
- */
+/** Secondary places, kept in the account menu. */
 export const MENU_ITEMS = [
     { to: '/profile', label: 'My player card', icon: IdCard, match: ['/profile', '/players'] },
-    { to: '/groups', label: 'Groups', icon: Users, match: ['/groups'] },
 ];
 
 export const ADMIN_MENU_ITEMS = [{ to: '/user-map', label: 'Players', icon: MapIcon, match: ['/user-map'], note: 'Admin' }];

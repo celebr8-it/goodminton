@@ -29,8 +29,8 @@ const LISTS = [
 
 const OTHER = { strong: 'weak', weak: 'strong' };
 
-const TeamBuilder = ({ groupId, members, teams = [], busy, onCreate }) => {
-    const [buckets, setBuckets] = useState(() => loadBuckets(groupId));
+const TeamBuilder = ({ members, teams = [], busy, onCreate }) => {
+    const [buckets, setBuckets] = useState(() => loadBuckets());
     // Keep teams that were already made and only pair the remaining players
     const [keepExisting, setKeepExisting] = useState(true);
     const [mode, setMode] = useState('balanced');
@@ -53,7 +53,7 @@ const TeamBuilder = ({ groupId, members, teams = [], busy, onCreate }) => {
         [keeping, teams]
     );
 
-    // Drop players who left the group; everyone not in a bucket is in the pool
+    // Only players in this tournament; everyone not in a bucket is in the pool
     const lists = useMemo(() => {
         const available = (id) => membersById.has(id) && !lockedIds.has(id);
         const strong = buckets.strong.filter(available);
@@ -67,8 +67,8 @@ const TeamBuilder = ({ groupId, members, teams = [], busy, onCreate }) => {
     }, [buckets, members, membersById, lockedIds]);
 
     useEffect(() => {
-        saveBuckets(groupId, buckets);
-    }, [groupId, buckets]);
+        saveBuckets(buckets);
+    }, [buckets]);
 
     const moveItem = (id, toList, index) => {
         setPreview(null);

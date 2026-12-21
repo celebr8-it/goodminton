@@ -168,7 +168,7 @@ const Home = () => {
 
     useEffect(() => {
         if (!user) return;
-        TournamentService.getUserTournaments(user.id)
+        TournamentService.getAllTournaments()
             .then(setTournaments)
             .catch((err) => {
                 console.error('Error fetching tournaments:', err);
@@ -212,7 +212,7 @@ const Home = () => {
                             : 'Nothing on court right now. The table is still open for arguments.'}
                     </p>
                     <div className="home-deck-actions">
-                        <Link to="/groups" className="btn-primary">
+                        <Link to="/tournaments/new" className="btn-primary">
                             <Plus size={16} /> New tournament
                         </Link>
                         <Link to="/versus" className="btn-secondary">
@@ -254,7 +254,7 @@ const Home = () => {
                                 title="No tournaments yet"
                                 description="Set up the first one and the table starts filling itself in."
                                 action={
-                                    <Link to="/groups" className="btn-primary">
+                                    <Link to="/tournaments/new" className="btn-primary">
                                         New tournament
                                     </Link>
                                 }

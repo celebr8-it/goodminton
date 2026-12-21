@@ -7,10 +7,7 @@ import { UserService } from '../services/UserService';
 import LandingPage from '../pages/LandingPage';
 import AuthPage from '../pages/Auth';
 import Home from '../pages/Home';
-import Groups from '../pages/Groups';
-import GroupDetail from '../pages/GroupDetail';
-import CreateTournament from '../pages/CreateTournament';
-import CreateMatch from '../pages/CreateMatch';
+import NewTournament from '../pages/NewTournament';
 import Tournaments from '../pages/Tournaments';
 import TournamentDetail from '../pages/TournamentDetailNew';
 import MatchDetail from '../pages/MatchDetail';
@@ -62,12 +59,10 @@ function AppRouter() {
                     <Route path="/versus" element={<Versus />} />
                     <Route path="/players/:playerId" element={<PlayerProfile />} />
                     <Route path="/profile" element={<PlayerProfile />} />
-                    {/* Groups are being phased out; reachable from the account menu only */}
-                    <Route path="/groups" element={<Groups />} />
-                    <Route path="/groups/:groupId" element={<GroupDetail />} />
-                    <Route path="/groups/:groupId/create-tournament" element={<CreateTournament />} />
-                    <Route path="/groups/:groupId/create-match" element={<CreateMatch />} />
                     <Route path="/tournaments" element={<Tournaments />} />
+                    <Route path="/tournaments/new" element={<NewTournament />} />
+                    {/* Old group links land on the tournament list */}
+                    <Route path="/groups/*" element={<Navigate to="/tournaments" replace />} />
                     <Route path="/tournaments/:tournamentId" element={<TournamentDetail />} />
                     <Route path="/matches/:matchId" element={<MatchDetail />} />
                     {/* Analytics dashboard goes here, e.g. <Route path="/stats" element={<Stats />} /> */}
