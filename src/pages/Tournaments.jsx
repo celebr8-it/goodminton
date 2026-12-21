@@ -1,106 +1,127 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Trophy } from 'lucide-react';
 import { useAuth } from '../lib/AuthContext';
 import { TournamentService } from '../services/TournamentService';
-import { formatShortLabel } from '../lib/scoringFormat';
-import { Trophy, Loader2, Users } from 'lucide-react';
+import TournamentRow from '../components/TournamentRow';
+import LoadingSpinner from '../components/LoadingSpinner';
+import EmptyState from '../components/EmptyState';
+
+const FILTERS = [
+    { id: 'all', label: 'All' },
+    { id: 'active', label: 'Live' },
+    { id: 'completed', label: 'Done' },
+    { id: 'draft', label: 'Draft' },
+];
+
+const monthKey = (iso) => new Date(iso).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 
 const Tournaments = () => {
-    const navigate = useNavigate();
     const { user } = useAuth();
     const [tournaments, setTournaments] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+    const [filter, setFilter] = useState('all');
 
     useEffect(() => {
-        fetchTournaments();
+        if (!user) return;
+        TournamentService.getAllTournaments()
+            .then(setTournaments)
+            .catch((err) => setError(err.message))
+            .finally(() => setLoading(false));
     }, [user]);
 
-    const fetchTournaments = async () => {
-        if (!user) return;
+    const counts = useMemo(() => {
+        const c = { all: tournaments.length, active: 0, completed: 0, draft: 0 };
+        tournaments.forEach((t) => {
+            c[t.status] = (c[t.status] || 0) + 1;
+        });
+        return c;
+    }, [tournaments]);
 
-        try {
-            const tournamentsData = await TournamentService.getUserTournaments(user.id);
-            setTournaments(tournamentsData);
-        } catch (err) {
-            console.error('Error fetching tournaments:', err);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    if (loading) {
-        return (
-            <div style={{ display: 'flex', justifyContent: 'center', padding: '80px 0' }}>
-                <Loader2 className="animate-spin" size={36} style={{ color: 'var(--accent-primary)' }} />
-            </div>
-        );
-    }
+    const months = useMemo(() => {
+        const visible = tournaments.filter((t) => filter === 'all' || t.status === filter);
+        const map = new Map();
+        visible.forEach((t) => {
+            const key = monthKey(t.created_at);
+            if (!map.has(key)) map.set(key, []);
+            map.get(key).push(t);
+        });
+        return [...map.entries()];
+    }, [tournaments, filter]);
 
     return (
         <div>
-            <div className="header-row">
+            <div className="page-head">
                 <div>
-                    <h1 className="page-title">My Tournaments</h1>
-                    <p className="page-subtitle">View all tournaments you're part of</p>
+                    <div className="folio">
+                        <b>p. 2</b> every event
+                    </div>
+                    <h1 className="page-title">Tournaments</h1>
+                    <p className="page-subtitle">Every event this season, newest first.</p>
                 </div>
+                <Link to="/tournaments/new" className="btn-primary">
+                    New tournament
+                </Link>
             </div>
 
-            {tournaments.length === 0 ? (
-                <div className="card empty-state">
-                    <Trophy size={64} className="empty-state-icon" style={{ color: 'var(--accent-primary)' }} />
-                    <p style={{ marginBottom: '4px', fontWeight: 600 }}>No tournaments yet</p>
-                    <p style={{ fontSize: '14px' }}>Join a group to participate in tournaments!</p>
+            {loading ? (
+                <LoadingSpinner label="Fetching tournaments…" />
+            ) : error ? (
+                <div className="notice notice-error">
+                    <span>Couldn’t load tournaments: {error}</span>
+                </div>
+            ) : tournaments.length === 0 ? (
+                <div className="card">
+                    <EmptyState
+                        icon={Trophy}
+                        title="No tournaments yet"
+                        description="Nothing on the sheet yet. Set up the first one to get started."
+                        action={
+                            <Link to="/tournaments/new" className="btn-primary">
+                                New tournament
+                            </Link>
+                        }
+                    />
                 </div>
             ) : (
-                <div className="grid-2">
-                    {tournaments.map((tournament) => (
-                        <div
-                            key={tournament.id}
-                            className="card card-hover"
-                            onClick={() => navigate(`/tournaments/${tournament.id}`)}
-                            style={{ cursor: 'pointer' }}
-                        >
-                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '16px', marginBottom: '16px' }}>
-                                <div style={{
-                                    padding: '14px',
-                                    borderRadius: '12px',
-                                    backgroundColor: 'rgba(79, 70, 229, 0.1)',
-                                    flexShrink: 0
-                                }}>
-                                    <Trophy size={24} style={{ color: 'var(--accent-primary)' }} />
-                                </div>
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                    <h3 style={{
-                                        fontSize: '18px',
-                                        fontWeight: 700,
-                                        marginBottom: '6px',
-                                        color: 'var(--text-primary)',
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis',
-                                        whiteSpace: 'nowrap'
-                                    }}>
-                                        {tournament.name}
-                                    </h3>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                                        <Users size={14} style={{ color: 'var(--text-muted)' }} />
-                                        <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-                                            {tournament.groups?.name}
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
+                <>
+                    <div className="tabs" role="tablist" aria-label="Filter tournaments">
+                        {FILTERS.map((f) => (
+                            <button
+                                key={f.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={filter === f.id}
+                                className={`tab ${filter === f.id ? 'tab-active' : ''}`}
+                                onClick={() => setFilter(f.id)}
+                                style={{ flex: '0 0 auto' }}
+                            >
+                                {f.label}
+                                {counts[f.id] > 0 && <span className="tab-count">{counts[f.id]}</span>}
+                            </button>
+                        ))}
+                    </div>
 
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '12px', borderTop: '1px solid var(--border-color)' }}>
-                                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                                    {formatShortLabel(tournament)}
-                                </span>
-                                <span className={tournament.status === 'active' ? 'badge badge-success' : tournament.status === 'completed' ? 'badge badge-draft' : 'badge badge-primary'}>
-                                    {tournament.status === 'active' ? '🟢 Active' : tournament.status === 'completed' ? '✅ Completed' : '📝 Draft'}
-                                </span>
-                            </div>
+                    {months.length === 0 ? (
+                        <EmptyState icon={Trophy} title="Nothing here" description="No tournaments match this filter." action={{ label: 'Show all', onClick: () => setFilter('all') }} />
+                    ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
+                            {months.map(([month, list]) => (
+                                <section key={month} aria-label={month}>
+                                    <div className="sheet-heading">
+                                        <h2 style={{ fontSize: 15 }}>{month}</h2>
+                                    </div>
+                                    <div className="t-list">
+                                        {list.map((t) => (
+                                            <TournamentRow key={t.id} tournament={t} />
+                                        ))}
+                                    </div>
+                                </section>
+                            ))}
                         </div>
-                    ))}
-                </div>
+                    )}
+                </>
             )}
         </div>
     );

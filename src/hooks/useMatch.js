@@ -6,7 +6,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { MatchService } from "../services/MatchService";
-import { TournamentService, MATCH_STAGE } from "../services/TournamentService";
+import { TournamentService } from "../services/TournamentService";
 
 /**
  * Custom hook for managing match state and operations
@@ -64,30 +64,7 @@ export function useMatch(matchId) {
         setSaving(true);
         setError(null);
 
-        const isPlayoff = match.stage === MATCH_STAGE.PLAYOFF;
-        if (isPlayoff) {
-          const newWinner = MatchService.resolveWinnerTeamId(
-            sets.map((s, i) => ({
-              set_number: i + 1,
-              score_team_a: s.a,
-              score_team_b: s.b,
-            })),
-            tournament,
-            match
-          );
-          await TournamentService.assertPlayoffEditable(match, newWinner);
-        }
-
-        await MatchService.saveMatchResult({ match, sets, config: tournament });
-
-        if (isPlayoff && match.tournament_id) {
-          try {
-            await TournamentService.syncPlayoffs(match.tournament_id);
-          } catch (syncErr) {
-            // The result itself is saved; the tournament page re-syncs the bracket on load
-            console.error("Error advancing playoffs:", syncErr);
-          }
-        }
+        await TournamentService.saveMatchScore({ match, config: tournament, sets });
 
         await fetchMatch();
       } catch (err) {

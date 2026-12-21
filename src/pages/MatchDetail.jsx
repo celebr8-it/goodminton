@@ -26,10 +26,7 @@ import { MatchService } from '../services/MatchService';
 import { TournamentService, MATCH_STAGE } from '../services/TournamentService';
 import { firstName, teamPlayers } from '../lib/names';
 import { describeSetRule, formatShortLabel } from '../lib/scoringFormat';
-
-const toNumber = (value) => (value === '' ? null : parseInt(value, 10));
-
-const emptySets = (count) => Array.from({ length: count }, () => ({ a: '', b: '' }));
+import { buildEntry, emptySets, draftFromMatch, cleanScore, setField, autofillOpponent, autofillHint, scoringFor } from '../lib/scoreEntry';
 
 const MatchDetail = () => {
     const { matchId } = useParams();
@@ -54,46 +51,14 @@ const MatchDetail = () => {
     // Load saved sets into the form whenever the match changes
     useEffect(() => {
         if (!match) return;
-        const saved = [...(match.match_sets || [])].sort((a, b) => a.set_number - b.set_number);
-        const sets = emptySets(format.maxSets);
-        saved.slice(0, format.maxSets).forEach((s, i) => {
-            sets[i] = { a: String(s.score_team_a), b: String(s.score_team_b) };
-        });
-        setDraft(sets);
+        setDraft(draftFromMatch(match, format.maxSets));
         setEditing(!match.winner_team_id);
     }, [match, format.maxSets]);
 
-    /**
-     * Work out how many set rows to show (set 3 only appears at 1-1),
-     * per-set validation, and what saving would do.
-     */
-    const entry = useMemo(() => {
-        const setsToWin = Math.ceil(format.maxSets / 2);
-        const rows = [];
-        let winsA = 0;
-        let winsB = 0;
-
-        for (let i = 0; i < format.maxSets; i++) {
-            const raw = draft[i] || { a: '', b: '' };
-            const a = toNumber(raw.a);
-            const b = toNumber(raw.b);
-            const filled = a !== null && b !== null;
-            const empty = a === null && b === null;
-            const validation = filled ? MatchService.validateSetScore(a, b, tournament) : null;
-            rows.push({ index: i, a, b, filled, empty, validation });
-
-            if (!filled || !validation.isValid) break;
-            if (a > b) winsA++;
-            else winsB++;
-            if (winsA >= setsToWin || winsB >= setsToWin) break;
-        }
-
-        const blocking = rows.some((r) => (!r.filled && !r.empty) || (r.filled && !r.validation.isValid));
-        const sets = rows.filter((r) => r.filled).map((r) => ({ a: r.a, b: r.b }));
-        const winner = winsA >= setsToWin ? 'a' : winsB >= setsToWin ? 'b' : null;
-
-        return { rows, sets, winner, winsA, winsB, blocking };
-    }, [draft, format.maxSets, tournament]);
+    /** Which set rows to show (set 3 only at 1-1), validation, and what saving would do */
+    // Playoffs get flexible rules (scores past the target are fine)
+    const rules = useMemo(() => scoringFor(tournament, match), [tournament, match]);
+    const entry = useMemo(() => buildEntry(draft, rules), [draft, rules]);
 
     if (loading) {
         return <LoadingSpinner />;
@@ -112,9 +77,10 @@ const MatchDetail = () => {
 
     const teamA = match.team_a;
     const teamB = match.team_b;
-    const isStandalone = !match.tournament_id && match.group_id;
+    // Casual matches from the old groups have no tournament to go back to
+    const isStandalone = !match.tournament_id;
     const isCompleted = !!match.winner_team_id;
-    const defaultBackPath = isStandalone ? `/groups/${match.group_id}` : `/tournaments/${match.tournament_id}`;
+    const defaultBackPath = isStandalone ? '/tournaments' : `/tournaments/${match.tournament_id}`;
     const returnTo = navigationState?.returnTo;
     const backPath = !isStandalone && typeof returnTo === 'string' && returnTo.startsWith(`${defaultBackPath}?`)
         ? returnTo : defaultBackPath;
@@ -144,7 +110,7 @@ const MatchDetail = () => {
     const updateField = (setIndex, side, value) => {
         setSaveError(null);
         setSavedNotice(null);
-        setDraft((prev) => prev.map((s, i) => (i === setIndex ? { ...s, [side]: value } : s)));
+        setDraft((prev) => setField(prev, setIndex, side, value));
     };
 
     /**
@@ -152,18 +118,13 @@ const MatchDetail = () => {
      * can only be the loser's (e.g. 15), pre-fill the winner's score (21).
      */
     const advance = (setIndex, side, value) => {
-        const other = side === 'a' ? 'b' : 'a';
-        const current = draft[setIndex] || { a: '', b: '' };
-        if (current[other] === '') {
-            const suggestion = MatchService.suggestOpponentScore(toNumber(value), tournament);
-            if (suggestion !== null) updateField(setIndex, other, String(suggestion));
-        }
+        setDraft((prev) => autofillOpponent(setField(prev, setIndex, side, value), setIndex, side, value, rules));
         if (side === 'a') focusField(setIndex, 'b');
         else focusField(setIndex + 1, 'a');
     };
 
     const handleChange = (setIndex, side, raw) => {
-        const value = raw.replace(/\D/g, '').slice(0, 2);
+        const value = cleanScore(raw);
         updateField(setIndex, side, value);
         if (value.length === 2) advance(setIndex, side, value);
     };
@@ -206,13 +167,7 @@ const MatchDetail = () => {
 
     const handleCancelEdit = () => {
         setSaveError(null);
-        setDraft(() => {
-            const sets = emptySets(format.maxSets);
-            savedSets.slice(0, format.maxSets).forEach((s, i) => {
-                sets[i] = { a: String(s.score_team_a), b: String(s.score_team_b) };
-            });
-            return sets;
-        });
+        setDraft(draftFromMatch(match, format.maxSets));
         setEditing(false);
     };
 
@@ -265,7 +220,7 @@ const MatchDetail = () => {
         <div style={{ maxWidth: '560px', margin: '0 auto' }}>
             <button onClick={() => navigate(backPath)} className="back-button">
                 <ArrowLeft size={18} />
-                {isStandalone ? 'Back to group' : tournament?.name || 'Back to tournament'}
+                {isStandalone ? 'Tournaments' : tournament?.name || 'Back to tournament'}
             </button>
 
             {/* Matchup header */}
@@ -339,7 +294,7 @@ const MatchDetail = () => {
                             </button>
                         )}
                         <button onClick={() => navigate(backPath)} className="btn-secondary btn-block">
-                            {isStandalone ? 'Back to group' : 'Standings & matches'}
+                            {isStandalone ? 'All tournaments' : 'Standings & matches'}
                         </button>
                     </div>
                 </>
@@ -415,11 +370,7 @@ const MatchDetail = () => {
 
                         <ul className="rule-hints">
                             <li><strong>{describeSetRule(tournament)}.</strong></li>
-                            <li>
-                                {format.deuce
-                                    ? `Type the losing score: up to ${format.winPoints - 2} fills in ${format.winPoints}, ${format.winPoints - 1} fills in ${format.winPoints + 1}.`
-                                    : `Type the losing score and we fill in ${format.winPoints} for the winner.`}
-                            </li>
+                            <li>{autofillHint(rules)}</li>
                             {format.maxSets > 1 && (
                                 <li>
                                     First to {format.setsToWin} sets wins.{' '}

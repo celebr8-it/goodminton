@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { markAfter } from '../lib/dataEvents';
 
 export class UserService {
     /**
@@ -50,3 +51,5 @@ export class UserService {
         return data;
     }
 }
+
+markAfter(UserService, ['addPlayer']);

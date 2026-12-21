@@ -1,25 +1,17 @@
 import React from 'react';
-import { Loader2 } from 'lucide-react';
+import Shuttle from './ui/Shuttle';
 
-/**
- * Reusable Loading Spinner Component
- * Displays a centered, animated loading indicator
- */
-export const LoadingSpinner = ({ size = 36 }) => {
-    return (
-        <div style={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            padding: '80px 0'
-        }}>
-            <Loader2
-                className="animate-spin"
-                size={size}
-                style={{ color: 'var(--accent-primary)' }}
-            />
+/** Loading state: a shuttle rallying back and forth over the net. */
+export const LoadingSpinner = ({ label = 'Loading…' }) => (
+    <div className="rally-loader" role="status" aria-live="polite">
+        <div className="rally-court" aria-hidden="true">
+            <span className="rally-net" />
+            <span className="rally-flight">
+                <Shuttle size={26} />
+            </span>
         </div>
-    );
-};
+        <span className="hand">{label}</span>
+    </div>
+);
 
 export default LoadingSpinner;

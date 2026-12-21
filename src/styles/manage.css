@@ -1,0 +1,845 @@
+/* Organiser tools: new tournament, roster, team import, inline scoring. */
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.animate-spin {
+  animation: spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin { animation-duration: 2.4s; }
+}
+
+/* ---------- new tournament ---------- */
+.new-t {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.new-t-card {
+  margin-bottom: 18px;
+  padding: 18px;
+}
+
+.new-t-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.new-t-step span {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--lemon);
+  border: 2px solid var(--ink);
+  font-size: 14px;
+  rotate: -6deg;
+}
+
+.new-t-modes {
+  display: flex;
+  width: 100%;
+  margin-bottom: 18px;
+}
+
+.new-t-modes button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+/* ---------- roster picker ---------- */
+.roster {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.roster-search {
+  position: relative;
+  display: block;
+}
+
+.roster-search > svg {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+.roster-search .input-field {
+  padding-left: 42px;
+}
+
+.roster-results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: -8px 0 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 16px;
+  background: var(--sheet-2);
+}
+
+.roster-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 12px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 140ms var(--ease-out);
+}
+
+.roster-result:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .roster-result:hover:not(:disabled) {
+    background: var(--lemon);
+  }
+}
+
+.roster-result.is-on {
+  background: var(--mintp);
+}
+
+.roster-result-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roster-create {
+  background: transparent;
+  border: 2px dashed var(--rule-strong);
+}
+
+.roster-create-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--lilac);
+  color: var(--ink);
+}
+
+.roster-hint {
+  padding: 6px 10px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.roster-hint .btn-link {
+  min-height: 0;
+  padding: 0 2px;
+}
+
+.roster-last {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 2px solid var(--ink);
+  background: var(--lilac);
+  box-shadow: var(--pop);
+  color: var(--ink);
+  font: inherit;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
+}
+
+.roster-last small {
+  display: block;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.roster-last:active {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.roster-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.roster-empty {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.roster-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.roster-chosen li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 6px 4px 5px;
+  border-radius: 999px;
+  background: var(--sheet-2);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.roster-chosen li small {
+  padding-right: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.roster-chosen li button {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .roster-chosen li button:hover {
+    background: var(--peach);
+    color: var(--ink);
+  }
+}
+
+.field-error {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--danger-color);
+}
+
+/* ---------- team import ---------- */
+.imp {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.imp-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.imp-label span {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.imp-text {
+  min-height: 170px;
+  resize: vertical;
+  font-family: var(--font-ui);
+  line-height: 1.5;
+}
+
+.imp-paste {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: -8px;
+}
+
+.imp-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.imp-teams {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.imp-teams > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--sheet-2);
+}
+
+.imp-num {
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--sheet);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.imp-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.imp-team-name {
+  flex-basis: 100%;
+  font-family: var(--font-hand);
+  font-size: 15px;
+  color: var(--form);
+}
+
+.imp-amp {
+  color: var(--ink-3);
+  font-weight: 700;
+}
+
+.imp-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.imp-name.is-found {
+  background: var(--mintp);
+}
+
+.imp-name.is-new {
+  background: var(--lilac);
+}
+
+.imp-name.is-bad {
+  background: var(--peach);
+  color: var(--ink);
+}
+
+.imp-name.is-ask {
+  background: var(--lemon);
+}
+
+.imp-name small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.imp-undo {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: -6px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.imp-choose {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.imp-options {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.imp-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out), background-color 140ms ease;
+}
+
+.imp-option:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .imp-option:hover {
+    background: var(--lemon);
+  }
+}
+
+.imp-option.is-create {
+  border-style: dashed;
+}
+
+.imp-problems {
+  align-items: flex-start;
+}
+
+.imp-replace {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.imp-replace input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--form);
+}
+
+/* ---------- tournament page: players + team actions ---------- */
+.players-card {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+}
+
+.players-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.players-edit {
+  min-height: 40px;
+  padding: 6px 14px;
+  font-size: 14.5px;
+}
+
+.players-line {
+  margin-top: 8px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.team-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.team-actions > button {
+  padding-inline: 10px;
+  font-size: 15px;
+}
+
+@media (max-width: 480px) {
+  .team-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+  .team-actions > button:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.delete-list {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.delete-list li {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--sheet-2);
+  font-size: 14px;
+}
+
+/* ---------- inline scoring ---------- */
+.score-tip {
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.saved-note {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--mintp);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.score-card {
+  cursor: default;
+}
+
+/* Score cards are tall and open into editors: give each its own space */
+.score-list {
+  gap: 18px;
+}
+
+@media (max-width: 480px) {
+  .score-list {
+    gap: 14px;
+  }
+}
+
+.score-card:active,
+.score-card:hover {
+  transform: none;
+}
+
+.sc-open {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -6px -8px -6px 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sc-open:hover {
+    background: var(--sheet);
+    color: var(--ink);
+  }
+}
+
+.sc-sets {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 6px;
+}
+
+.sc-sets span {
+  width: 52px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+
+.sc-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.sc-line + .sc-line {
+  border-top: 1px solid var(--rule);
+}
+
+.sc-team {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sc-boxes {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sc-box {
+  width: 52px;
+  height: 48px;
+  padding: 0;
+  border-radius: 14px;
+  border: 2px solid var(--rule-strong);
+  background: var(--sheet);
+  color: var(--ink);
+  text-align: center;
+  font-family: var(--font-ui);
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.sc-box::placeholder {
+  color: var(--rule-strong);
+}
+
+.sc-box:focus {
+  border-color: var(--form);
+  box-shadow: 0 0 0 4px var(--lilac);
+}
+
+.sc-box.is-win {
+  border-color: var(--ink);
+  background: var(--mintp);
+}
+
+.sc-line.is-winner .match-team-name {
+  color: var(--ink);
+}
+
+.sc-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sc-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sc-msg svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.sc-msg.is-error {
+  color: var(--danger-color);
+}
+
+.sc-msg.is-warn {
+  color: var(--warning-color);
+}
+
+.sc-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+}
+
+.sc-save {
+  flex: 1 1 160px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 15px;
+}
+
+.sc-save-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+/* On phones the save label names the winner: give it the full row */
+@media (max-width: 480px) {
+  .sc-actions {
+    justify-content: flex-end;
+  }
+
+  .sc-save {
+    flex-basis: 100%;
+  }
+}
+
+.sc-clear.is-armed {
+  color: var(--danger-color);
+  text-decoration-color: currentColor;
+}
+
+@media (max-width: 380px) {
+  .sc-box {
+    width: 46px;
+    height: 44px;
+    font-size: 20px;
+  }
+  .sc-sets span {
+    width: 46px;
+  }
+}
+
+/* Quiet status line where the phase card has nothing to act on */
+.phase-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* A playoff match that isn't set yet: same shape as a real card, drawn in
+   pencil (dashed outline, muted text) so it reads as "coming up" */
+.match-card.match-card-tbd {
+  background: transparent;
+  border: 2px dashed var(--rule-strong);
+  box-shadow: none;
+}
+
+.match-card-tbd .match-card-head {
+  background: transparent;
+  border-bottom: 1px dashed var(--rule);
+}
+
+.match-card-tbd .eyebrow {
+  color: var(--text-muted);
+}
+
+.tbd-lock {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.match-card-tbd .match-line {
+  min-height: 56px;
+}
+
+.match-line.is-tbd .match-team-name {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.seed.seed-tbd {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+/* Phones: moving to the next score box never hides it under the tab bar */
+@media (max-width: 899px) {
+  .sc-box,
+  .sc-save {
+    scroll-margin-bottom: calc(var(--tabbar-h) + 32px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Playoff pairing presets: one row each, the pairs spelled out */
+.pairing-modes {
+  display: grid;
+  gap: 8px;
+}
+
+.choice.pairing-mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  min-height: 52px;
+  padding: 10px 14px;
+  text-align: left;
+}
+
+.pairing-mode-label {
+  font-size: 15px;
+}
+
+.pairing-mode-pairs {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  letter-spacing: 0.01em;
+}
+
+/* "Change pairings" above an unscored bracket */
+.pairing-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--sheet-2);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.pairing-bar .btn-secondary {
+  flex-shrink: 0;
+}

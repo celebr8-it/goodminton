@@ -4,8 +4,8 @@
  * the playoff bracket and team setup.
  */
 
-import React, { useMemo, useState } from 'react';
-import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTournament } from '../hooks/useTournament';
 import { TournamentService } from '../services/TournamentService';
 import {
@@ -25,20 +25,28 @@ import {
     Lock,
     Medal,
     Search,
-    ArrowRight,
-    BarChart3
+    UserPlus,
+    ClipboardList,
+    MoreHorizontal
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { useAuth } from '../lib/AuthContext';
+import { UserService } from '../services/UserService';
+import { RosterService } from '../services/RosterService';
+import RosterPicker from '../components/RosterPicker';
+import TeamImport from '../components/TeamImport';
+import ScoreCard from '../components/ScoreCard';
+import { rankRegulars, lastEventWithPlayers } from '../lib/roster';
+import { DEFAULT_PAIRING, describePairing, detectPairing, pairingModesFor } from '../lib/playoffPairing';
+import { autofillHint } from '../lib/scoreEntry';
 import Modal, { ModalFooter } from '../components/Modal';
 import LoadingSpinner from '../components/LoadingSpinner';
 import EmptyState from '../components/EmptyState';
-import MatchCard from '../components/MatchCard';
 import TeamBuilder from '../components/TeamBuilder';
+import { UmpireCircle } from '../components/ui/Marks';
 import { TOURNAMENT_STATUS } from '../lib/constants';
 import { formatShortLabel } from '../lib/scoringFormat';
 import { autoTeamName, firstName, playerDisplayName, teamPlayers } from '../lib/names';
 import { matchesFilters } from '../lib/matchFilters';
-import TournamentDashboard from '../components/analytics/TournamentDashboard';
 
 const ROUND_PLURAL = { 2: 'Final', 4: 'Semi-finals', 8: 'Quarter-finals' };
 const ROUND_SHORT = { 2: 'F', 4: 'SF', 8: 'QF' };
@@ -68,8 +76,6 @@ const TournamentDetailPage = () => {
         return next;
     }, { replace: true, preventScrollReset: true });
 
-    const [tab, setTab] = useState(null);
-    const requestedTab = tab ?? searchParams.get('tab');
     const {
         tournament,
         teams,
@@ -82,7 +88,9 @@ const TournamentDetailPage = () => {
         completeTournament,
         startPlayoffs,
         refetch
-    } = useTournament(tournamentId, { readOnly: requestedTab === 'analytics' });
+    } = useTournament(tournamentId);
+
+    const [tab, setTab] = useState(null);
     const [members, setMembers] = useState([]);
     const [showAddTeamModal, setShowAddTeamModal] = useState(false);
     const [newTeamName, setNewTeamName] = useState('');
@@ -101,22 +109,65 @@ const TournamentDetailPage = () => {
     const [creatingMatch, setCreatingMatch] = useState(false);
     const [showPlayoffModal, setShowPlayoffModal] = useState(false);
     const [playoffSize, setPlayoffSize] = useState(null);
+    const [playoffMode, setPlayoffMode] = useState(DEFAULT_PAIRING);
+    // true = redo the pairings of a started bracket that has no scores yet
+    const [repairing, setRepairing] = useState(false);
     const [actionError, setActionError] = useState(null);
 
-    // Load group members
-    React.useEffect(() => {
-        if (!tournament?.group_id) return;
-        supabase
-            .from('group_members')
-            .select('players(id, full_name, email, avatar_url)')
-            .eq('group_id', tournament.group_id)
-            .then(({ data, error }) => {
-                if (error) console.error('Error loading members:', error);
-                setMembers(data?.map(m => m.players).filter(Boolean) || []);
-            });
-    }, [tournament?.group_id]);
+    const { user } = useAuth();
+    const isAdmin = UserService.isAdmin(user);
+    const canManage = TournamentService.canManage(tournament, user);
+    const groupId = tournament?.group_id;
+    const ownerId = tournament?.group?.owner_id;
+
+    // The roster: who is playing in this tournament
+    const loadRoster = useCallback(async () => {
+        if (!groupId) return;
+        try {
+            setMembers(await RosterService.getRoster(groupId));
+        } catch (err) {
+            console.error('Error loading roster:', err);
+        }
+    }, [groupId]);
+    useEffect(() => { loadRoster(); }, [loadRoster]);
+
+    // Everyone + recent events, only once the organiser opens a picker
+    const [allPlayers, setAllPlayers] = useState(null);
+    const [recentEvents, setRecentEvents] = useState([]);
+    const [showPlayersModal, setShowPlayersModal] = useState(false);
+    const [showImportModal, setShowImportModal] = useState(false);
+    const [savedNote, setSavedNote] = useState('');
+    const loadPickerData = useCallback(async () => {
+        if (allPlayers) return;
+        try {
+            const [players, events] = await Promise.all([RosterService.getPlayers(), RosterService.getRecentEvents(12)]);
+            setAllPlayers(players);
+            setRecentEvents(events.filter((e) => e.id !== tournamentId));
+        } catch (err) {
+            setActionError(err.message);
+        }
+    }, [allPlayers, tournamentId]);
 
     const teamsById = useMemo(() => new Map(teams.map(t => [t.id, t])), [teams]);
+    // Who is playing: the roster plus anyone already in a team. Older events
+    // list the organiser as admin only, even when they play.
+    const inTeamIds = useMemo(
+        () => new Set(teams.flatMap(t => t.team_members?.map(tm => tm.player_id) || [])),
+        [teams]
+    );
+    const playing = useMemo(() => {
+        const list = [...members];
+        const seen = new Set(list.map(m => m.id));
+        for (const t of teams) {
+            for (const tm of t.team_members || []) {
+                if (tm.players && !seen.has(tm.player_id)) {
+                    seen.add(tm.player_id);
+                    list.push(tm.players);
+                }
+            }
+        }
+        return list;
+    }, [members, teams]);
 
     if (loading) {
         return <LoadingSpinner />;
@@ -134,7 +185,7 @@ const TournamentDetailPage = () => {
     }
 
     const isDraft = tournament.status === TOURNAMENT_STATUS.DRAFT;
-    const builderOpen = (showBuilder ?? teams.length === 0) && members.length >= 2;
+    const builderOpen = (showBuilder ?? teams.length === 0) && playing.length >= 2;
     const isActive = tournament.status === TOURNAMENT_STATUS.ACTIVE;
     const isCompleted = tournament.status === TOURNAMENT_STATUS.COMPLETED;
 
@@ -173,10 +224,10 @@ const TournamentDetailPage = () => {
         !isDraft && { id: 'matches', label: 'Matches', icon: Swords, count: pendingMatches.length || null },
         !isDraft && { id: 'table', label: 'Table', icon: ListOrdered },
         phase.hasPlayoffs && { id: 'playoffs', label: 'Playoffs', icon: GitBranch },
-        { id: 'analytics', label: 'Analytics', icon: BarChart3 },
         { id: 'teams', label: 'Teams', icon: Users, count: teams.length }
     ].filter(Boolean);
     const defaultTab = isDraft ? 'teams' : phase.hasPlayoffs ? 'playoffs' : 'matches';
+    const requestedTab = tab ?? searchParams.get('tab');
     const activeTab = tabs.some(t => t.id === requestedTab) ? requestedTab : defaultTab;
 
     // ---------- actions ----------
@@ -212,7 +263,7 @@ const TournamentDetailPage = () => {
         e.preventDefault();
         if (selectedMembers.length === 0) return;
 
-        const players = selectedMembers.map(id => members.find(m => m.id === id));
+        const players = selectedMembers.map(id => playing.find(m => m.id === id));
         const name = newTeamName.trim() || autoTeamName(players);
 
         setCreatingTeam(true);
@@ -252,22 +303,101 @@ const TournamentDetailPage = () => {
         setShowFinishModal(false);
     });
 
+    const openStartPlayoffs = () => {
+        setPlayoffSize(defaultPlayoffSize);
+        setPlayoffMode(DEFAULT_PAIRING);
+        setRepairing(false);
+        setShowPlayoffModal(true);
+    };
+
+    /** Reopen the playoff setup on a started bracket, with its current pairing */
+    const openChangePairings = () => {
+        const size = Math.max(...phase.playoffMatches.map(m => m.round_size));
+        const bySlot = phase.playoffMatches
+            .filter(m => m.round_size === size)
+            .sort((x, y) => x.bracket_slot - y.bracket_slot)
+            .map(m => [phase.seeds.get(m.team_a_id), phase.seeds.get(m.team_b_id)]);
+        setPlayoffSize(size);
+        setPlayoffMode(detectPairing(size, bySlot) || DEFAULT_PAIRING);
+        setRepairing(true);
+        setShowPlayoffModal(true);
+    };
+
     const handleStartPlayoffs = () => runWithError(async () => {
-        await startPlayoffs(playoffSize);
+        await startPlayoffs(playoffSize, playoffMode, { replace: repairing });
         setShowPlayoffModal(false);
         setTab('playoffs');
     });
 
     const handleDeleteTournament = async () => {
         setDeleting(true);
+        setActionError(null);
         try {
             await TournamentService.deleteTournament(tournamentId);
             setShowDeleteTournamentModal(false);
-            navigate(`/groups/${tournament.group_id}`);
+            navigate('/tournaments', { replace: true });
         } catch (err) {
-            alert(err.message);
-        } finally {
+            setShowDeleteTournamentModal(false);
+            setActionError(err.message);
             setDeleting(false);
+        }
+    };
+
+    // ---------- roster ----------
+
+    const openPlayers = () => {
+        loadPickerData();
+        setShowPlayersModal(true);
+    };
+
+    const openImport = () => {
+        loadPickerData();
+        setShowImportModal(true);
+    };
+
+    const createPlayer = async (name) => {
+        const player = await RosterService.createPlayer(name);
+        setAllPlayers((prev) => [...(prev || []), player]);
+        return player;
+    };
+
+    /** RosterPicker gives the whole list; save only the difference */
+    const changeRoster = (ids) => runWithError(async () => {
+        const before = new Set(playing.map((m) => m.id));
+        const after = new Set(ids);
+        const added = ids.filter((id) => !before.has(id));
+        const removed = [...before].filter((id) => !after.has(id));
+        const byId = new Map((allPlayers || []).map((p) => [p.id, p]));
+        // Show it straight away, then save
+        setMembers(ids.map((id) => byId.get(id) || playing.find((m) => m.id === id)).filter(Boolean));
+        try {
+            if (added.length) await RosterService.addToRoster(groupId, added, ownerId);
+            for (const id of removed) await RosterService.removeFromRoster(groupId, id, ownerId);
+        } finally {
+            await loadRoster();
+        }
+    });
+
+    const handleImport = async ({ pairs, names, replace }) => {
+        await RosterService.addToRoster(groupId, pairs.flat().map((p) => p.id), ownerId);
+        await TournamentService.createTeamsFromPairs(tournamentId, pairs, { replace, names });
+        await Promise.all([refetch(), loadRoster()]);
+        setShowImportModal(false);
+        setShowBuilder(false);
+    };
+
+    // ---------- scores ----------
+
+    const handleScoreSaved = async ({ match, sets, winner }) => {
+        await refetch();
+        const a = teamsById.get(match.team_a_id)?.name || 'Team A';
+        const b = teamsById.get(match.team_b_id)?.name || 'Team B';
+        if (!sets.length) setSavedNote(`Cleared ${a} vs ${b}`);
+        else if (!winner) setSavedNote(`Saved progress: ${a} vs ${b}`);
+        else {
+            const [w, l] = winner === 'a' ? [a, b] : [b, a];
+            const score = sets.map((x) => (winner === 'a' ? `${x.a}–${x.b}` : `${x.b}–${x.a}`)).join(', ');
+            setSavedNote(`Saved: ${w} beat ${l} ${score}`);
         }
     };
 
@@ -310,7 +440,11 @@ const TournamentDetailPage = () => {
             const matchCount = teams.length * (teams.length - 1) / 2;
             return (
                 <div className="card section-gap" style={{ padding: '16px' }}>
-                    {teams.length < 2 ? (
+                    {!canManage ? (
+                        <p style={{ color: 'var(--text-muted)', fontSize: '14px', textAlign: 'center' }}>
+                            Teams are still being set up. Matches appear once the league starts.
+                        </p>
+                    ) : teams.length < 2 ? (
                         <p style={{ color: 'var(--text-muted)', fontSize: '14px', textAlign: 'center' }}>
                             Add at least 2 teams below to start the league.
                         </p>
@@ -330,15 +464,10 @@ const TournamentDetailPage = () => {
 
         if (isCompleted && championTeam) {
             return (
-                <div className="card section-gap" style={{
-                    padding: '20px',
-                    textAlign: 'center',
-                    background: 'linear-gradient(135deg, color-mix(in srgb, #F59E0B 18%, var(--bg-surface)), var(--bg-surface))'
-                }}>
-                    <Trophy size={40} style={{ color: '#F59E0B', margin: '0 auto 8px' }} />
+                <div className="card section-gap champion-card">
                     <div className="eyebrow">Champions</div>
-                    <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {championTeam.name}
+                    <div className="champion-name">
+                        <UmpireCircle delay={0.25}>{championTeam.name}</UmpireCircle>
                     </div>
                     <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
                         {teamPlayers(championTeam).map(playerDisplayName).join(' & ')}
@@ -352,59 +481,50 @@ const TournamentDetailPage = () => {
             );
         }
 
-        if (!isActive) return null;
+        if (!isActive || phase.hasPlayoffs) return null;
+
+        if (canStartPlayoffs && canManage) {
+            return (
+                <div className="card section-gap" style={{ padding: '16px' }}>
+                    <div className="notice notice-success" style={{ marginBottom: '12px' }}>
+                        <CheckCircle size={18} style={{ flexShrink: 0 }} />
+                        <span>League complete! Top teams can now go into the playoffs.</span>
+                    </div>
+                    <button
+                        onClick={openStartPlayoffs}
+                        className="btn-primary btn-lg btn-block"
+                    >
+                        <GitBranch size={18} />
+                        Start playoffs
+                    </button>
+                    <div style={{ textAlign: 'center', marginTop: '6px' }}>
+                        <button className="btn-link" onClick={() => setShowFinishModal(true)}>
+                            Finish without playoffs
+                        </button>
+                    </div>
+                </div>
+            );
+        }
 
         return (
-            <div className="section-gap list-gap">
-                {nextUp && !(activeTab === 'matches' && hasFilters) && (
-                    <MatchCard
-                        match={nextUp}
-                        teamsById={teamsById}
-                        seeds={phase.seeds}
-                        label={`Next up · ${matchLabel(nextUp)}`}
-                        highlight
-                        onClick={() => openMatch(nextUp)}
-                        action={<span className="btn-primary btn-block">Enter score</span>}
-                    />
-                )}
-
-                {!phase.hasPlayoffs && (
-                    canStartPlayoffs ? (
-                        <div className="card" style={{ padding: '16px' }}>
-                            <div className="notice notice-success" style={{ marginBottom: '12px' }}>
-                                <CheckCircle size={18} style={{ flexShrink: 0 }} />
-                                <span>League complete! Top teams can now go into the playoffs.</span>
-                            </div>
-                            <button
-                                onClick={() => { setPlayoffSize(defaultPlayoffSize); setShowPlayoffModal(true); }}
-                                className="btn-primary btn-lg btn-block"
-                            >
-                                <GitBranch size={18} />
-                                Start playoffs
-                            </button>
-                            <div style={{ textAlign: 'center', marginTop: '6px' }}>
-                                <button className="btn-link" onClick={() => setShowFinishModal(true)}>
-                                    Finish without playoffs
-                                </button>
-                            </div>
-                        </div>
-                    ) : (
-                        <button
-                            className="btn-secondary btn-block"
-                            disabled
-                            style={{ opacity: 0.65, cursor: 'not-allowed', whiteSpace: 'normal' }}
-                        >
-                            <Lock size={16} />
-                            Playoffs unlock after {phase.leaguePending} more league {phase.leaguePending === 1 ? 'match' : 'matches'}
-                        </button>
-                    )
-                )}
-            </div>
+            <p className="phase-hint">
+                <Lock size={14} aria-hidden="true" />
+                {canStartPlayoffs
+                    ? 'League done · waiting for the organiser to start playoffs'
+                    : `Playoffs unlock after ${phase.leaguePending} more league ${phase.leaguePending === 1 ? 'match' : 'matches'}`}
+            </p>
         );
     };
 
     const renderMatchesTab = () => (
         <div className="list-gap" style={{ gap: '20px' }}>
+            <p className="sr-only" role="status" aria-live="polite">{savedNote}</p>
+            {canManage && pendingMatches.length > 0 && (
+                <p className="score-tip">
+                    Score right here. {autofillHint(tournament)} Saved matches move down to Played; tap one to fix it.
+                </p>
+            )}
+            {savedNote && <div className="saved-note" aria-hidden="true">{savedNote}</div>}
             {matches.length > 0 && (
                 <div className="match-filters" role="search" aria-label="Find a tournament match">
                     <label className="match-filter-label" htmlFor="match-search">
@@ -455,24 +575,26 @@ const TournamentDetailPage = () => {
             {visiblePending.length > 0 && (
                 <div>
                     <div className="eyebrow" style={{ marginBottom: '8px' }}>Up next · {visiblePending.length}</div>
-                    <div className="list-gap">
+                    <div className="list-gap score-list">
                         {visiblePending.map(m => (
-                            <MatchCard
+                            <ScoreCard
                                 key={m.id}
                                 match={m}
+                                tournament={tournament}
                                 teamsById={teamsById}
                                 seeds={m.stage === 'playoff' ? phase.seeds : undefined}
-                                label={matchLabel(m)}
+                                label={m.id === nextUp?.id ? `Next up · ${matchLabel(m)}` : matchLabel(m)}
                                 highlight={m.id === nextUp?.id}
-                                onClick={() => openMatch(m)}
-                                action={<span style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--accent-primary)', fontSize: '13px', fontWeight: 600 }}>Enter score <ArrowRight size={14} aria-hidden="true" /></span>}
+                                canEdit={canManage}
+                                onSaved={handleScoreSaved}
+                                onOpen={() => openMatch(m)}
                             />
                         ))}
                     </div>
                 </div>
             )}
 
-            {isActive && !phase.hasPlayoffs && teams.length >= 2 && (
+            {canManage && isActive && !phase.hasPlayoffs && teams.length >= 2 && (
                 <button
                     onClick={() => { setSelectedTeamA(''); setSelectedTeamB(''); setShowAddMatchModal(true); }}
                     className="btn-secondary btn-block"
@@ -484,16 +606,19 @@ const TournamentDetailPage = () => {
 
             {visiblePlayed.length > 0 && (
                 <div>
-                    <div className="eyebrow" style={{ marginBottom: '8px' }}>Played · tap to edit</div>
-                    <div className="list-gap">
+                    <div className="eyebrow" style={{ marginBottom: '8px' }}>Played · {visiblePlayed.length}</div>
+                    <div className="list-gap score-list">
                         {visiblePlayed.map(m => (
-                            <MatchCard
+                            <ScoreCard
                                 key={m.id}
                                 match={m}
+                                tournament={tournament}
                                 teamsById={teamsById}
                                 seeds={m.stage === 'playoff' ? phase.seeds : undefined}
                                 label={matchLabel(m)}
-                                onClick={() => openMatch(m)}
+                                canEdit={canManage}
+                                onSaved={handleScoreSaved}
+                                onOpen={() => openMatch(m)}
                             />
                         ))}
                     </div>
@@ -545,15 +670,13 @@ const TournamentDetailPage = () => {
                                         <td>
                                             <div style={{ fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                                                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.team.name}</span>
-                                                {s.team.id === phase.championTeamId && <Trophy size={14} style={{ color: '#F59E0B', flexShrink: 0 }} />}
+                                                {s.team.id === phase.championTeamId && <Trophy size={14} style={{ color: 'var(--umpire)', flexShrink: 0 }} aria-label="Champions" />}
                                                 {qualified && s.team.id !== phase.championTeamId && (
                                                     <span className="badge badge-success" style={{ padding: '1px 6px', fontSize: '10px' }}>Q</span>
                                                 )}
                                             </div>
                                             <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                                                {teamPlayers(fullTeam).map((player, i) => <span key={player.id}>
-                                                    {i > 0 && ' & '}<Link to={'/players/' + player.id}>{firstName(player)}</Link>
-                                                </span>)}
+                                                {teamPlayers(fullTeam).map(firstName).join(' & ')}
                                             </div>
                                         </td>
                                         <td>{s.matchesPlayed}</td>
@@ -586,36 +709,67 @@ const TournamentDetailPage = () => {
 
         return (
             <div className="list-gap" style={{ gap: '20px' }}>
+                {canChangePairings && (
+                    <div className="pairing-bar">
+                        <span>Not happy with who plays who? You can change it until the first score is in.</span>
+                        <button type="button" className="btn-secondary" onClick={openChangePairings}>
+                            <Shuffle size={16} aria-hidden="true" /> Change pairings
+                        </button>
+                    </div>
+                )}
                 {rounds.map(size => (
                     <div key={size}>
                         <div className="eyebrow" style={{ marginBottom: '8px' }}>{ROUND_PLURAL[size] || `Round of ${size}`}</div>
-                        <div className="list-gap">
+                        <div className="list-gap score-list">
                             {Array.from({ length: size / 2 }, (_, slot) => {
                                 const m = phase.playoffMatches.find(pm => pm.round_size === size && pm.bracket_slot === slot);
                                 if (m) {
                                     return (
-                                        <MatchCard
+                                        <ScoreCard
                                             key={m.id}
                                             match={m}
+                                            tournament={tournament}
                                             teamsById={teamsById}
                                             seeds={phase.seeds}
                                             label={size > 2 ? `${ROUND_SHORT[size] || 'R'}${slot + 1}` : 'Final'}
                                             highlight={m.id === nextUp?.id}
-                                            onClick={() => openMatch(m)}
+                                            canEdit={canManage}
+                                            onSaved={handleScoreSaved}
+                                            onOpen={() => openMatch(m)}
                                         />
                                     );
                                 }
+                                // Not created until both earlier matches are decided: show who's through so far
                                 const feeder = ROUND_SHORT[size * 2] || 'R';
+                                const sides = [0, 1].map(i => {
+                                    const from = phase.playoffMatches.find(pm => pm.round_size === size * 2 && pm.bracket_slot === slot * 2 + i);
+                                    const team = from?.winner_team_id ? teamsById.get(from.winner_team_id) : null;
+                                    return { key: `${feeder}${slot * 2 + i + 1}`, team };
+                                });
                                 return (
                                     <div key={`tbd-${size}-${slot}`} className="match-card match-card-tbd">
-                                        <div className="eyebrow" style={{ marginBottom: '6px' }}>
-                                            {size > 2 ? `${ROUND_SHORT[size] || 'R'}${slot + 1}` : 'Final'}
+                                        <div className="match-card-head">
+                                            <span className="eyebrow">
+                                                {size > 2 ? `${ROUND_SHORT[size] || 'R'}${slot + 1} · ` : ''}Up after {sides[0].key} & {sides[1].key}
+                                            </span>
+                                            <Lock size={14} aria-hidden="true" className="tbd-lock" />
                                         </div>
-                                        <div className="match-team-players" style={{ fontSize: '14px', padding: '4px 0' }}>
-                                            Winner {feeder}{slot * 2 + 1}
-                                        </div>
-                                        <div className="match-team-players" style={{ fontSize: '14px', padding: '4px 0' }}>
-                                            Winner {feeder}{slot * 2 + 2}
+                                        <div className="match-card-body">
+                                            {sides.map(({ key, team }) => (
+                                                <div key={key} className={`match-line ${team ? '' : 'is-tbd'}`}>
+                                                    <div className="match-team">
+                                                        {team && phase.seeds?.get(team.id)
+                                                            ? <span className="seed">{phase.seeds.get(team.id)}</span>
+                                                            : <span className="seed seed-tbd" aria-hidden="true">?</span>}
+                                                        <div className="match-team-text">
+                                                            <div className="match-team-name">{team ? team.name : `Winner of ${key}`}</div>
+                                                            <div className="match-team-players">
+                                                                {team ? teamPlayers(team).map(playerDisplayName).join(' & ') : `Decided when ${key} is scored`}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ))}
                                         </div>
                                     </div>
                                 );
@@ -630,94 +784,126 @@ const TournamentDetailPage = () => {
         );
     };
 
-    const renderTeamsTab = () => (
-        <div>
-            {isDraft && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '16px' }}>
-                    <button onClick={openAddTeam} className="btn-primary">
-                        <Plus size={16} />
-                        Add team
-                    </button>
-                    <button
-                        onClick={() => setShowBuilder(open => !(open ?? teams.length === 0))}
-                        disabled={members.length < 2}
-                        className={builderOpen ? 'btn-secondary choice-active' : 'btn-secondary'}
-                    >
-                        <Shuffle size={16} />
-                        Team builder
-                    </button>
-                </div>
-            )}
-
-            {isDraft && builderOpen && (
-                <TeamBuilder
-                    groupId={tournament.group_id}
-                    members={members}
-                    teams={teams}
-                    busy={generating}
-                    onCreate={handleCreatePairs}
-                />
-            )}
-
-            {teams.length === 0 ? (
-                <EmptyState
-                    icon={Users}
-                    title="No teams yet"
-                    description="Use the team builder, or add teams by hand"
-                />
-            ) : (
-                <div className="grid-2" style={{ gap: '10px' }}>
-                    {teams.map((team) => (
-                        <div key={team.id} className="item-row" style={{ justifyContent: 'space-between' }}>
-                            <div style={{ minWidth: 0 }}>
-                                <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{team.name}</div>
-                                <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-                                    {teamPlayers(team).map(playerDisplayName).join(' & ')}
-                                </div>
-                            </div>
-                            {isDraft && (
-                                <button
-                                    onClick={() => deleteTeam(team.id)}
-                                    className="btn-danger-ghost"
-                                    aria-label={`Delete ${team.name}`}
-                                    style={{ padding: '8px' }}
-                                >
-                                    <Trash2 size={16} />
-                                </button>
-                            )}
+    const renderTeamsTab = () => {
+        const editable = isDraft && canManage;
+        const waiting = playing.filter(m => !inTeamIds.has(m.id));
+        return (
+            <div>
+                {editable && (
+                    <section className="card players-card" aria-labelledby="players-h">
+                        <div className="players-card-head">
+                            <h2 id="players-h" className="eyebrow">Playing · {playing.length}</h2>
+                            <button type="button" className="btn-secondary players-edit" onClick={openPlayers}>
+                                <UserPlus size={16} aria-hidden="true" /> {playing.length ? 'Add or remove' : 'Add players'}
+                            </button>
                         </div>
-                    ))}
-                </div>
-            )}
-        </div>
-    );
+                        {playing.length === 0 ? (
+                            <p className="roster-empty">No players yet. Add who’s playing, or paste the team list.</p>
+                        ) : (
+                            <p className="players-line">
+                                {waiting.length > 0
+                                    ? <>Not in a team yet: {waiting.map(playerDisplayName).join(', ')}</>
+                                    : 'Everyone is in a team.'}
+                            </p>
+                        )}
+                    </section>
+                )}
+
+                {editable && (
+                    <div className="team-actions">
+                        <button onClick={openAddTeam} className="btn-primary" disabled={playing.length < 1}>
+                            <Plus size={16} />
+                            Add team
+                        </button>
+                        <button
+                            onClick={() => setShowBuilder(open => !(open ?? teams.length === 0))}
+                            disabled={playing.length < 2}
+                            className={builderOpen ? 'btn-secondary choice-active' : 'btn-secondary'}
+                        >
+                            <Shuffle size={16} />
+                            Team builder
+                        </button>
+                        <button onClick={openImport} className="btn-secondary">
+                            <ClipboardList size={16} />
+                            Paste list
+                        </button>
+                    </div>
+                )}
+
+                {editable && builderOpen && (
+                    <TeamBuilder
+                        members={playing}
+                        teams={teams}
+                        busy={generating}
+                        onCreate={handleCreatePairs}
+                    />
+                )}
+
+                {teams.length === 0 ? (
+                    <EmptyState
+                        icon={Users}
+                        title="No teams yet"
+                        description={editable ? 'Paste the team list, use the team builder, or add teams by hand' : 'Teams appear here once they’re made'}
+                    />
+                ) : (
+                    <div className="grid-2" style={{ gap: '10px' }}>
+                        {teams.map((team) => (
+                            <div key={team.id} className="item-row" style={{ justifyContent: 'space-between' }}>
+                                <div style={{ minWidth: 0 }}>
+                                    <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{team.name}</div>
+                                    <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
+                                        {teamPlayers(team).map(playerDisplayName).join(' & ')}
+                                    </div>
+                                </div>
+                                {editable && (
+                                    <button
+                                        onClick={() => deleteTeam(team.id)}
+                                        className="btn-danger-ghost"
+                                        aria-label={`Delete ${team.name}`}
+                                        style={{ padding: '8px' }}
+                                    >
+                                        <Trash2 size={16} />
+                                    </button>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+        );
+    };
 
     // ---------- page ----------
 
+    const playedCount = matches.filter(m => m.winner_team_id || m.match_sets?.length).length;
     const assignedPlayerIds = new Set(teams.flatMap(t => t.team_members?.map(tm => tm.player_id) || []));
-    const availableMembers = members.filter(m => !assignedPlayerIds.has(m.id));
-    const selectedPlayers = selectedMembers.map(id => members.find(m => m.id === id)).filter(Boolean);
-    const playoffPairings = playoffSize ? TournamentService.buildPlayoffPairings(standings, playoffSize) : [];
+    const availableMembers = playing.filter(m => !assignedPlayerIds.has(m.id));
+    const selectedPlayers = selectedMembers.map(id => playing.find(m => m.id === id)).filter(Boolean);
+    const playoffPairings = playoffSize ? TournamentService.buildPlayoffPairings(standings, playoffSize, playoffMode) : [];
+    const pairingModes = playoffSize ? pairingModesFor(playoffSize) : [];
+    // Pairings can change until the first playoff score is in
+    const canChangePairings = canManage && isActive && phase.hasPlayoffs
+        && !phase.playoffMatches.some(m => m.winner_team_id || m.match_sets?.length > 0);
     const playoffEliminated = playoffSize ? standings.slice(playoffSize) : [];
 
     const statusBadge = isCompleted
-        ? <span className="badge badge-success">✓ Completed</span>
+        ? <span className="badge badge-success">Completed</span>
         : isActive
-            ? <span className="badge badge-primary">{phase.hasPlayoffs ? '▶ Playoffs' : '▶ League'}</span>
-            : <span className="badge badge-draft">○ Draft</span>;
+            ? <span className="badge badge-live">{phase.hasPlayoffs ? 'Playoffs' : 'League'}</span>
+            : <span className="badge badge-draft">Draft</span>;
 
     return (
         <div style={{ maxWidth: '720px', margin: '0 auto' }}>
-            <button onClick={() => navigate(`/groups/${tournament.group_id}`)} className="back-button">
+            <button onClick={() => navigate('/tournaments')} className="back-button">
                 <ArrowLeft size={18} />
-                {tournament.group?.name || 'Back'}
+                Tournaments
             </button>
 
             {/* Header */}
             <div className="card" style={{ padding: '16px', marginBottom: '16px' }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                        <h1 style={{ fontSize: '22px', fontWeight: 800, lineHeight: 1.2, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(30px, 5.5vw, 44px)', fontWeight: 540, lineHeight: 1.02, letterSpacing: '-0.025em', color: 'var(--ink)', overflowWrap: 'anywhere' }}>
                             {tournament.name}
                         </h1>
                         <p style={{ color: 'var(--text-muted)', fontSize: '13px', marginTop: '4px' }}>
@@ -726,12 +912,13 @@ const TournamentDetailPage = () => {
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                         {statusBadge}
-                        {isDraft && (
+                        {canManage && (
                             <button
                                 onClick={() => setShowDeleteTournamentModal(true)}
                                 className="btn-danger-ghost"
                                 style={{ padding: '8px' }}
                                 aria-label="Delete tournament"
+                                title="Delete tournament"
                             >
                                 <Trash2 size={16} />
                             </button>
@@ -771,7 +958,9 @@ const TournamentDetailPage = () => {
                 </div>
             )}
 
-            {activeTab !== 'analytics' && renderPhaseCard()}
+            {/* Each tab shows only its own content; the phase card (start league,
+                start playoffs, champions) belongs with the matches */}
+            {(isDraft || activeTab === 'matches' || activeTab === 'playoffs') && renderPhaseCard()}
 
             {/* Tabs */}
             {tabs.length > 1 && (
@@ -784,14 +973,7 @@ const TournamentDetailPage = () => {
                                 role="tab"
                                 aria-selected={activeTab === t.id}
                                 className={`tab ${activeTab === t.id ? 'tab-active' : ''}`}
-                                onClick={() => {
-                                    setTab(null);
-                                    setSearchParams(previous => {
-                                        const next = new URLSearchParams(previous);
-                                        next.set('tab', t.id);
-                                        return next;
-                                    }, { preventScrollReset: true });
-                                }}
+                                onClick={() => setTab(t.id)}
                             >
                                 <Icon size={16} />
                                 {t.label}
@@ -806,7 +988,6 @@ const TournamentDetailPage = () => {
             {activeTab === 'table' && renderTableTab()}
             {activeTab === 'playoffs' && renderPlayoffsTab()}
             {activeTab === 'teams' && renderTeamsTab()}
-            {activeTab === 'analytics' && <TournamentDashboard {...{ tournament, teams, matches, standings }} embedded />}
 
             {/* Add Team Modal */}
             <Modal
@@ -887,8 +1068,8 @@ const TournamentDetailPage = () => {
             <Modal
                 isOpen={showPlayoffModal}
                 onClose={() => setShowPlayoffModal(false)}
-                title="Start playoffs"
-                description="Top teams from the league table go into a knockout bracket. #1 plays the lowest seed."
+                title={repairing ? 'Change pairings' : 'Start playoffs'}
+                description="Top teams from the league table go into a knockout bracket. Numbers are league positions."
             >
                 <div className="eyebrow" style={{ margin: '16px 0 8px' }}>How many teams qualify?</div>
                 <div className="choice-grid">
@@ -904,6 +1085,27 @@ const TournamentDetailPage = () => {
                         </button>
                     ))}
                 </div>
+
+                {pairingModes.length > 1 && (
+                    <>
+                        <div className="eyebrow" style={{ margin: '20px 0 8px' }} id="pairing-h">Who plays who?</div>
+                        <div className="pairing-modes" role="radiogroup" aria-labelledby="pairing-h">
+                            {pairingModes.map(mode => (
+                                <button
+                                    key={mode.id}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={playoffMode === mode.id}
+                                    className={`choice pairing-mode ${playoffMode === mode.id ? 'choice-active' : ''}`}
+                                    onClick={() => setPlayoffMode(mode.id)}
+                                >
+                                    <span className="pairing-mode-label">{mode.label}</span>
+                                    <span className="pairing-mode-pairs">{describePairing(playoffSize, mode.id)}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </>
+                )}
 
                 <div className="eyebrow" style={{ margin: '20px 0 8px' }}>
                     {TournamentService.getRoundLabel(playoffSize || 2)}{playoffSize > 2 ? 's' : ''}
@@ -935,7 +1137,7 @@ const TournamentDetailPage = () => {
                     </button>
                     <button onClick={handleStartPlayoffs} className="btn-primary" disabled={actionLoading || !playoffSize}>
                         {actionLoading ? <Loader2 className="animate-spin" size={16} /> : <GitBranch size={16} />}
-                        Start playoffs
+                        {repairing ? 'Save pairings' : 'Start playoffs'}
                     </button>
                 </ModalFooter>
             </Modal>
@@ -969,28 +1171,80 @@ const TournamentDetailPage = () => {
             {/* Delete Tournament Modal */}
             <Modal
                 isOpen={showDeleteTournamentModal}
-                onClose={() => setShowDeleteTournamentModal(false)}
-                title="Delete tournament"
-                description="All teams and matches in this tournament will be permanently deleted."
+                onClose={() => !deleting && setShowDeleteTournamentModal(false)}
+                title={`Delete “${tournament.name.trim()}”?`}
+                description="The tournament, its teams and every score go for good. It also disappears from the table, titles and recaps."
+                size="sm"
             >
-                <div className="notice notice-error" style={{ marginTop: '16px' }}>
-                    <AlertTriangle size={18} style={{ flexShrink: 0 }} />
-                    <span>This can't be undone.</span>
-                </div>
+                <ul className="delete-list">
+                    <li><strong>{teams.length}</strong> {teams.length === 1 ? 'team' : 'teams'}</li>
+                    <li><strong>{matches.length}</strong> {matches.length === 1 ? 'match' : 'matches'}</li>
+                    <li><strong>{playedCount}</strong> {playedCount === 1 ? 'result' : 'results'} entered</li>
+                </ul>
                 <ModalFooter>
                     <button onClick={() => setShowDeleteTournamentModal(false)} className="btn-secondary" disabled={deleting}>
-                        Cancel
+                        Keep it
                     </button>
                     <button
                         onClick={handleDeleteTournament}
                         disabled={deleting}
-                        className="btn-primary"
-                        style={{ background: 'var(--danger-color)', boxShadow: 'none' }}
+                        className="btn-primary btn-danger"
                     >
                         {deleting ? <Loader2 className="animate-spin" size={16} /> : <Trash2 size={16} />}
-                        {deleting ? 'Deleting…' : 'Delete'}
+                        {deleting ? 'Deleting…' : 'Delete tournament'}
                     </button>
                 </ModalFooter>
+            </Modal>
+
+            {/* Players Modal */}
+            <Modal
+                isOpen={showPlayersModal}
+                onClose={() => setShowPlayersModal(false)}
+                title="Who’s playing"
+                description="Changes save as you tap. Players already in a team stay."
+                size="md"
+            >
+                {allPlayers ? (
+                    <RosterPicker
+                        players={allPlayers}
+                        value={playing.map((m) => m.id)}
+                        onChange={changeRoster}
+                        regulars={rankRegulars(recentEvents)}
+                        lastEvent={lastEventWithPlayers(recentEvents)}
+                        meId={user?.id}
+                        canCreate={isAdmin}
+                        onCreatePlayer={createPlayer}
+                        locked={inTeamIds}
+                    />
+                ) : (
+                    <LoadingSpinner label="Loading players…" />
+                )}
+                <ModalFooter>
+                    <button type="button" className="btn-primary" onClick={() => setShowPlayersModal(false)}>
+                        Done
+                    </button>
+                </ModalFooter>
+            </Modal>
+
+            {/* Paste Team List Modal */}
+            <Modal
+                isOpen={showImportModal}
+                onClose={() => setShowImportModal(false)}
+                title="Paste the team list"
+                description="Straight from the group chat. Players are added to this tournament as well."
+                size="md"
+            >
+                {allPlayers ? (
+                    <TeamImport
+                        players={allPlayers}
+                        existingTeams={teams}
+                        canCreate={isAdmin}
+                        onCreatePlayer={createPlayer}
+                        onSubmit={handleImport}
+                    />
+                ) : (
+                    <LoadingSpinner label="Loading players…" />
+                )}
             </Modal>
 
             {/* Add Custom Match Modal */}

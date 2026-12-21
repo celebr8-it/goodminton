@@ -1,0 +1,685 @@
+/* ============================================================
+   Player card: one player's season as a scrapbook page.
+   Reuses .facts, .chem-*, .belt-*, .log from stats.css.
+   ============================================================ */
+
+.pc .folio {
+  margin-bottom: 14px;
+}
+
+.pc-section {
+  margin-bottom: 38px;
+}
+
+/* ---------- hero: the big name sticker ---------- */
+.pc-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(16px, 4vw, 34px);
+  margin: 4px 0 30px;
+  padding: clamp(22px, 4vw, 34px);
+  border-radius: 28px;
+  background: var(--lilac);
+  box-shadow: var(--sticker-shadow);
+  rotate: -0.6deg;
+  --tape: var(--butter);
+}
+
+.pc-hero > .tape {
+  left: 56px;
+}
+
+.pc-hero-doodle {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  color: var(--umpire);
+}
+
+.pc-hero-mark {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  border-radius: 999px;
+  background: var(--sheet);
+  box-shadow: 0 0 0 2.5px var(--ink), var(--pop);
+}
+
+.pc-hero-text {
+  min-width: 0;
+}
+
+.pc-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-hand);
+  font-size: 18px;
+  color: var(--ink-2);
+}
+
+.pc-you {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--butter);
+  color: #1f1b2d;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 650;
+  rotate: -4deg;
+}
+
+.pc-name {
+  margin-top: 2px;
+  font-family: var(--font-display);
+  font-size: clamp(34px, 7vw, 58px);
+  font-weight: 650;
+  font-stretch: 105%;
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.pc-persona {
+  margin-top: 12px;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 3.6vw, 26px);
+  font-weight: 650;
+}
+
+.pc-line {
+  margin-top: 2px;
+  font-family: var(--font-hand);
+  font-size: 19px;
+  line-height: 1.3;
+  color: var(--umpire);
+  rotate: -0.6deg;
+}
+
+.pc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pc-chips li {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--sheet);
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.pc-chips li:nth-child(odd) { rotate: -2deg; }
+.pc-chips li:nth-child(even) { rotate: 1.5deg; }
+
+.pc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+@media (max-width: 560px) {
+  .pc-hero {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+  .pc-hero-mark {
+    margin-top: 6px;
+  }
+}
+
+/* ---------- number stickers ---------- */
+.pc-facts dd {
+  white-space: nowrap;
+}
+
+/* ---------- two-up cards ---------- */
+.pc-grid {
+  display: grid;
+  gap: 18px;
+  margin-bottom: 38px;
+}
+
+@media (min-width: 860px) {
+  .pc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+.pc-card {
+  position: relative;
+  padding: 18px 18px 20px;
+  border-radius: 22px;
+  background: var(--sheet);
+  box-shadow: var(--sticker-shadow);
+  min-width: 0;
+}
+
+.pc-card-title {
+  margin-bottom: 14px;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 650;
+}
+
+.pc-note {
+  margin-top: 12px;
+  font-family: var(--font-hand);
+  font-size: 19px;
+  line-height: 1.3;
+  color: var(--umpire);
+  rotate: -1deg;
+}
+
+.pc-caption {
+  margin-top: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.pc-caption strong {
+  color: var(--ink);
+}
+
+/* form guide */
+.pc-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pc-dots li {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: #1f1b2d;
+}
+
+.pc-dots li.w {
+  background: var(--mint);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.pc-dots li.l {
+  background: var(--peach);
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--umpire) 55%, transparent);
+}
+
+.pc-dots li:last-child {
+  rotate: -8deg;
+  scale: 1.12;
+}
+
+.pc-trend-wrap {
+  margin-top: 16px;
+  padding: 12px 12px 10px;
+  border-radius: 16px;
+  background: var(--court);
+}
+
+.pc-trend {
+  position: relative;
+  height: 104px;
+  padding-left: 34px;
+}
+
+.pc-trend-plot {
+  position: relative;
+  height: 100%;
+}
+
+.pc-trend-plot svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.pc-trend-wipe {
+  position: absolute;
+  inset: 0;
+  /* wipes the line in left to right; negative insets keep the stroke and
+     its round end cap from being clipped once it is fully shown */
+  clip-path: inset(-8px 100% -8px 0);
+  transition: clip-path 1.1s var(--ease-in-out) 0.15s;
+}
+
+.pc-trend[data-seen='true'] .pc-trend-wipe {
+  clip-path: inset(-8px -8px -8px 0);
+}
+
+.pc-trend-mid {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  translate: 0 -50%;
+  font-family: var(--font-hand);
+  font-size: 13px;
+  line-height: 1;
+  color: rgb(255 253 248 / 0.7);
+}
+
+.pc-trend-half {
+  fill: none;
+  stroke: rgb(255 253 248 / 0.4);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 5;
+}
+
+.pc-trend-line {
+  fill: none;
+  stroke: var(--butter);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pc-trend-dot {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  margin: -6.5px 0 0 -6.5px;
+  border-radius: 50%;
+  background: var(--butter);
+  border: 2.5px solid #1f1b2d;
+  opacity: 0;
+  scale: 0.5;
+  transition: opacity 160ms ease 1.15s, scale 420ms var(--ease-spring) 1.15s;
+}
+
+.pc-trend[data-seen='true'] .pc-trend-dot {
+  opacity: 1;
+  scale: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pc-trend-wipe,
+  .pc-trend-dot {
+    transition: none;
+  }
+}
+
+.pc-trend-wrap .pc-caption {
+  color: rgb(255 253 248 / 0.78);
+}
+
+.pc-trend-wrap .pc-caption strong {
+  color: var(--butter);
+}
+
+/* when it matters */
+.pc-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pc-pressure .chem-row {
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 1.4fr) 56px;
+}
+
+.pc-pressure .chem-fill {
+  background: var(--form);
+}
+
+/* ---------- season path ---------- */
+.pc-path-summary {
+  margin: -4px 0 14px;
+}
+
+.pc-path {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(150px, 172px);
+  gap: 14px;
+  margin: 0;
+  padding: 6px 4px 14px;
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+
+.pc-path > li {
+  display: grid;
+  scroll-snap-align: start;
+}
+
+.pc-path > li:nth-child(4n + 1) { --tilt: -1.2deg; }
+.pc-path > li:nth-child(4n + 2) { --tilt: 0.9deg; }
+.pc-path > li:nth-child(4n + 3) { --tilt: -0.5deg; }
+.pc-path > li:nth-child(4n) { --tilt: 1.2deg; }
+
+.pc-path > li[data-result='cup'] { --fill: var(--lemon); }
+.pc-path > li[data-result='runner-up'] { --fill: var(--sky); }
+.pc-path > li[data-result='playoffs'] { --fill: var(--mintp); }
+.pc-path > li[data-result='league'] { --fill: var(--sheet); }
+
+.pc-stop {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 128px;
+  padding: 12px 12px 12px;
+  border-radius: 18px;
+  background: var(--fill);
+  box-shadow: var(--sticker-shadow);
+  color: var(--ink);
+  text-decoration: none;
+  rotate: var(--tilt, 0deg);
+  transition: rotate 220ms var(--ease-spring), translate 220ms var(--ease-spring);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pc-stop:hover {
+    rotate: 0deg;
+    translate: 0 -3px;
+  }
+}
+
+.pc-stop:active {
+  translate: 0 1px;
+}
+
+.pc-stop-date {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: var(--sheet);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+
+.pc-stop-name {
+  flex: 1;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.15;
+  overflow-wrap: break-word;
+}
+
+.pc-stop-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.pc-stop-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--sheet);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.pc-path > li[data-result='cup'] .pc-stop-badge {
+  background: var(--butter);
+  color: #1f1b2d;
+}
+
+.pc-stop-wl {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- people ---------- */
+.pc-people {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (min-width: 860px) {
+  .pc-people {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.pc-person {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--fill);
+  box-shadow: var(--sticker-shadow);
+  rotate: var(--tilt);
+  min-width: 0;
+}
+
+.pc-people > :nth-child(1) { --fill: var(--pink); --tilt: -1deg; }
+.pc-people > :nth-child(2) { --fill: var(--lemon); --tilt: 0.8deg; }
+.pc-people > :nth-child(3) { --fill: var(--peach); --tilt: -0.6deg; }
+.pc-people > :nth-child(4) { --fill: var(--mintp); --tilt: 1deg; }
+
+.pc-person-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-hand);
+  font-size: 17px;
+  color: var(--ink-2);
+}
+
+.pc-person-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.pc-person-link > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pc-person-link strong {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.15;
+  overflow-wrap: break-word;
+}
+
+.pc-person-link small {
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pc-person-link:hover strong {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+}
+
+.pc-person-empty {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+
+@media (max-width: 420px) {
+  .pc-people {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* partner / opponent lists */
+.pc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pc-list > li + li {
+  border-top: 2px dashed var(--rule);
+}
+
+.pc-list-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(48px, 30%) 42px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 4px;
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 160ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pc-list-row:hover {
+    background: var(--sheet-2);
+  }
+}
+
+.pc-list-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-weight: 750;
+  font-size: 15px;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+}
+
+.pc-list-name small {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+
+.pc-list-bar {
+  height: 10px;
+  border-radius: 99px;
+  background: var(--sheet-2);
+  overflow: hidden;
+}
+
+.pc-list-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  transform-origin: left center;
+}
+
+.pc-list-rate {
+  text-align: right;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-more summary {
+  margin-top: 8px;
+  cursor: pointer;
+  font-family: var(--font-hand);
+  font-size: 17px;
+  color: var(--form);
+}
+
+/* best win / toughest loss */
+.pc-extremes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 38px;
+}
+
+.pc-extreme {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 20px;
+  box-shadow: var(--sticker-shadow);
+  min-width: 0;
+}
+
+.pc-extreme.is-win { background: var(--mintp); rotate: -0.8deg; }
+.pc-extreme.is-loss { background: var(--peach); rotate: 0.8deg; }
+
+.pc-extreme-score {
+  font-family: var(--font-display);
+  font-size: clamp(34px, 7vw, 48px);
+  font-weight: 700;
+  font-stretch: 115%;
+  line-height: 1;
+}
+
+.pc-extreme.is-win .pc-extreme-score { color: var(--mint-ink); }
+.pc-extreme.is-loss .pc-extreme-score { color: var(--umpire); }
+
+.pc-extreme-sets {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pc-extreme small {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-2);
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 420px) {
+  .pc-extremes {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pc-stop {
+    transition: none;
+  }
+}

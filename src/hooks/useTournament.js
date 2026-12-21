@@ -14,7 +14,7 @@ import { TOURNAMENT_STATUS } from "../lib/constants";
  * @param {string} tournamentId - Tournament ID
  * @returns {Object} Tournament state and operations
  */
-export function useTournament(tournamentId, { readOnly = false } = {}) {
+export function useTournament(tournamentId) {
   const [tournament, setTournament] = useState(null);
   const [teams, setTeams] = useState([]);
   const [matches, setMatches] = useState([]);
@@ -41,7 +41,7 @@ export function useTournament(tournamentId, { readOnly = false } = {}) {
 
       // Self-heal the bracket in case a result was saved by someone
       // who couldn't create the next round
-      if (!readOnly && matchesData.some((m) => m.stage === MATCH_STAGE.PLAYOFF)) {
+      if (matchesData.some((m) => m.stage === MATCH_STAGE.PLAYOFF)) {
         try {
           const { changed } = await TournamentService.syncPlayoffs(tournamentId);
           if (changed) {
@@ -72,7 +72,7 @@ export function useTournament(tournamentId, { readOnly = false } = {}) {
     } finally {
       setLoading(false);
     }
-  }, [tournamentId, readOnly]);
+  }, [tournamentId]);
 
   /**
    * Wrap an action with loading state and a data refresh
@@ -107,8 +107,8 @@ export function useTournament(tournamentId, { readOnly = false } = {}) {
   );
 
   const startPlayoffs = useCallback(
-    (size) =>
-      runAction(() => TournamentService.generatePlayoffs(tournamentId, size)),
+    (size, mode, options) =>
+      runAction(() => TournamentService.generatePlayoffs(tournamentId, size, mode, options)),
     [runAction, tournamentId]
   );
 
@@ -135,9 +135,9 @@ export function useTournament(tournamentId, { readOnly = false } = {}) {
       hasPlayoffs: playoffMatches.length > 0,
       currentRound,
       championTeamId: final?.winner_team_id || null,
-      seeds: TournamentService.getPlayoffSeeds(matches),
+      seeds: TournamentService.getPlayoffSeeds(matches, standings),
     };
-  }, [matches]);
+  }, [matches, standings]);
 
   /**
    * Get tournament statistics

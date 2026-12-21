@@ -6,10 +6,13 @@ import { leagueStandings } from "../lib/leagueStandings";
  */
 
 import { supabase } from "../lib/supabase";
+import { markAfter } from "../lib/dataEvents";
+import { seedOrder, pairSeeds, DEFAULT_PAIRING } from "../lib/playoffPairing";
 import { TOURNAMENT_STATUS, SCORING_TYPES, MATCH_STAGE } from "../lib/constants";
 import { MatchService } from "./MatchService";
 import { autoTeamName } from "../lib/names";
 import { formatColumns, explainMissingFormatColumns } from "../lib/scoringFormat";
+import { RosterService } from "./RosterService";
 
 export { MATCH_STAGE } from "../lib/constants";
 
@@ -82,35 +85,49 @@ export class TournamentService {
   }
 
   /**
-   * Get non-archived tournaments for a user (from groups they belong to)
-   * @param {string} userId - User ID
-   * @returns {Promise<Array>} Array of tournaments with group info
+   * Every live (non-archived) tournament, newest first. Everyone signed in
+   * sees every event, same as the season stats.
    */
-  static async getUserTournaments(userId) {
-    // First get all groups the user is a member of
-    const { data: memberGroups, error: memberError } = await supabase
-      .from("group_members")
-      .select("group_id")
-      .eq("player_id", userId);
-
-    if (memberError) throw memberError;
-
-    const groupIds = memberGroups?.map((g) => g.group_id) || [];
-
-    if (groupIds.length === 0) {
-      return [];
-    }
-
-    // Get non-archived tournaments for those groups
+  static async getAllTournaments() {
     const { data, error } = await supabase
       .from("tournaments")
-      .select("*, groups(name, image_url)")
-      .in("group_id", groupIds)
+      .select("*, groups(owner_id)")
       .eq("archived", false)
       .order("created_at", { ascending: false });
 
     if (error) throw error;
     return data || [];
+  }
+
+  /** The organiser of a tournament (owner of its group) can change it */
+  static canManage(tournament, user) {
+    const ownerId = tournament?.group?.owner_id ?? tournament?.groups?.owner_id;
+    return !!user && !!ownerId && ownerId === user.id;
+  }
+
+  /**
+   * Create a tournament with its roster in one go (see RosterService for why
+   * there is a private group behind it). Optionally creates teams too.
+   * @param {Object} params
+   * @param {string} params.ownerId - The organiser (signed-in user)
+   * @param {string} params.name
+   * @param {string} params.scoringType
+   * @param {Object} params.custom
+   * @param {string[]} params.playerIds - Who is playing
+   * @param {Array<[Object, Object]>} [params.pairs] - Teams to create straight away
+   */
+  static async createEvent({ ownerId, name, scoringType, custom, playerIds = [], pairs = [] }) {
+    const trimmed = name.trim();
+    const group = await RosterService.createTournamentGroup({ name: trimmed, ownerId, playerIds });
+    let tournament;
+    try {
+      tournament = await this.createTournament({ groupId: group.id, name: trimmed, scoringType, custom });
+    } catch (err) {
+      await supabase.from("groups").delete().eq("id", group.id);
+      throw err;
+    }
+    if (pairs.length) await this.createTeamsFromPairs(tournament.id, pairs, { replace: false });
+    return tournament;
   }
 
   /**
@@ -253,18 +270,27 @@ export class TournamentService {
    * @param {Object} options - { replace: delete existing teams first (default true) }
    * @returns {Promise<Array>} Created teams
    */
-  static async createTeamsFromPairs(tournamentId, pairs, { replace = true } = {}) {
+  static async createTeamsFromPairs(tournamentId, pairs, { replace = true, names = [] } = {}) {
     if (replace) await this.deleteAllTeams(tournamentId);
+    if (!pairs.length) return [];
 
-    const createdTeams = [];
-    for (const pair of pairs) {
-      const team = await this.createTeam(tournamentId, autoTeamName(pair));
-      for (const player of pair) {
-        await this.addTeamMember(team.id, player.id);
-      }
-      createdTeams.push(team);
+    // Two requests for any number of teams: ids are made here so the members
+    // can be inserted in one go
+    const teams = pairs.map((pair, i) => ({
+      id: crypto.randomUUID(),
+      tournament_id: tournamentId,
+      name: names[i]?.trim() || autoTeamName(pair),
+    }));
+    const { data: created, error } = await supabase.from("teams").insert(teams).select();
+    if (error) throw error;
+
+    const members = pairs.flatMap((pair, i) => pair.map((player) => ({ team_id: teams[i].id, player_id: player.id })));
+    const { error: membersError } = await supabase.from("team_members").insert(members);
+    if (membersError) {
+      await supabase.from("teams").delete().in("id", teams.map((t) => t.id));
+      throw membersError;
     }
-    return createdTeams;
+    return created;
   }
 
 
@@ -441,34 +467,70 @@ export class TournamentService {
   }
 
   /**
-   * Check if user can manage tournament
-   * @param {string} tournamentId - Tournament ID
-   * @param {string} userId - User ID
-   * @returns {Promise<boolean>} True if user is group owner
-   */
-  static async canManageTournament(tournamentId, userId) {
-    const { data, error } = await supabase
-      .from("tournaments")
-      .select("group:groups(owner_id)")
-      .eq("id", tournamentId)
-      .single();
-
-    if (error) return false;
-    return data?.group?.owner_id === userId;
-  }
-
-  /**
    * Delete a tournament
    * @param {string} tournamentId - Tournament ID
    * @returns {Promise<void>}
    */
   static async deleteTournament(tournamentId) {
-    const { error } = await supabase
+    const { data: tournament } = await supabase
+      .from("tournaments")
+      .select("id, name, group_id")
+      .eq("id", tournamentId)
+      .maybeSingle();
+
+    // Teams, matches and scores go with it (cascade)
+    const { data, error } = await supabase
       .from("tournaments")
       .delete()
-      .eq("id", tournamentId);
+      .eq("id", tournamentId)
+      .select("id");
 
     if (error) throw error;
+    // The database skips rows you may not delete instead of failing
+    if (!data?.length) {
+      throw new Error("Only the organiser who created this tournament can delete it.");
+    }
+
+    if (tournament?.group_id) {
+      try {
+        await RosterService.cleanUpGroup(tournament.group_id, tournament.name);
+      } catch (cleanupErr) {
+        // The tournament is gone; a leftover private group is harmless
+        console.error("Error cleaning up tournament group:", cleanupErr);
+      }
+    }
+  }
+
+  /**
+   * Save a match's sets, guard the playoff bracket and move winners on.
+   * Used by the match page and the inline score editor.
+   * @param {Object} params
+   * @param {Object} params.match - Match row (with tournament_id, stage, winner_team_id)
+   * @param {Object} params.config - Tournament (scoring format)
+   * @param {Array<{a:number, b:number}>} params.sets
+   */
+  static async saveMatchScore({ match, config, sets }) {
+    const playoff = isPlayoff(match);
+    if (playoff) {
+      const newWinner = MatchService.resolveWinnerTeamId(
+        sets.map((s, i) => ({ set_number: i + 1, score_team_a: s.a, score_team_b: s.b })),
+        config,
+        match
+      );
+      await this.assertPlayoffEditable(match, newWinner);
+    }
+
+    const saved = await MatchService.saveMatchResult({ match, sets, config });
+
+    if (playoff && match.tournament_id) {
+      try {
+        await this.syncPlayoffs(match.tournament_id);
+      } catch (syncErr) {
+        // The result itself is saved; the tournament page re-syncs the bracket on load
+        console.error("Error advancing playoffs:", syncErr);
+      }
+    }
+    return saved;
   }
 
   /**
@@ -536,52 +598,44 @@ export class TournamentService {
    * 4 → [1,4,2,3], 8 → [1,8,4,5,2,7,3,6]
    */
   static seedOrder(size) {
-    let seeds = [1, 2];
-    while (seeds.length < size) {
-      const total = seeds.length * 2 + 1;
-      seeds = seeds.flatMap((seed) => [seed, total - seed]);
-    }
-    return seeds;
+    return seedOrder(size);
   }
 
   /**
    * First-round pairings for a bracket, from the current standings
    * @param {Array} standings - Sorted standings
    * @param {number} size - Number of qualifying teams
+   * @param {string} mode - Pairing mode (see lib/playoffPairing): top-bottom, neighbours, halves
    * @returns {Array<{slot, seedA, seedB, teamA, teamB}>}
    */
-  static buildPlayoffPairings(standings, size) {
-    const order = this.seedOrder(size);
-    const pairings = [];
-    for (let slot = 0; slot < size / 2; slot++) {
-      const seedA = order[slot * 2];
-      const seedB = order[slot * 2 + 1];
-      pairings.push({
-        slot,
-        seedA,
-        seedB,
-        teamA: standings[seedA - 1]?.team,
-        teamB: standings[seedB - 1]?.team,
-      });
-    }
-    return pairings;
+  static buildPlayoffPairings(standings, size, mode = DEFAULT_PAIRING) {
+    return pairSeeds(size, mode).map(([seedA, seedB], slot) => ({
+      slot,
+      seedA,
+      seedB,
+      teamA: standings[seedA - 1]?.team,
+      teamB: standings[seedB - 1]?.team,
+    }));
   }
 
   /**
-   * Seed number (league position) of every qualified team, keyed by team id
+   * Seed number (league position) of every qualified team, keyed by team id.
+   * Read from the league table, so it is right for every pairing mode; falls
+   * back to the classic bracket order when the table isn't loaded.
    */
-  static getPlayoffSeeds(matches) {
+  static getPlayoffSeeds(matches, standings = []) {
     const playoffs = matches.filter(isPlayoff);
     if (playoffs.length === 0) return new Map();
 
     const firstRound = Math.max(...playoffs.map((m) => m.round_size));
+    const rank = new Map(standings.map((s, i) => [s.team?.id, i + 1]));
     const order = this.seedOrder(firstRound);
     const seeds = new Map();
     playoffs
       .filter((m) => m.round_size === firstRound)
       .forEach((m) => {
-        seeds.set(m.team_a_id, order[m.bracket_slot * 2]);
-        seeds.set(m.team_b_id, order[m.bracket_slot * 2 + 1]);
+        seeds.set(m.team_a_id, rank.get(m.team_a_id) ?? order[m.bracket_slot * 2]);
+        seeds.set(m.team_b_id, rank.get(m.team_b_id) ?? order[m.bracket_slot * 2 + 1]);
       });
     return seeds;
   }
@@ -590,8 +644,11 @@ export class TournamentService {
    * Generate the first playoff round from the league table.
    * @param {string} tournamentId - Tournament ID
    * @param {number} size - Number of qualifying teams (2, 4, 8, 16)
+   * @param {string} mode - Who plays who: top-bottom (1v4), neighbours (1v2), halves (1v3)
+   * @param {{replace?: boolean}} options - replace: redo the pairings of a
+   *   bracket that has started but has no scores yet
    */
-  static async generatePlayoffs(tournamentId, size) {
+  static async generatePlayoffs(tournamentId, size, mode = DEFAULT_PAIRING, { replace = false } = {}) {
     const [tournament, teams, matches] = await Promise.all([
       this.getTournamentById(tournamentId),
       this.getTournamentTeams(tournamentId),
@@ -601,10 +658,14 @@ export class TournamentService {
     if (tournament.status !== TOURNAMENT_STATUS.ACTIVE) {
       throw new Error("Playoffs can only start while the tournament is active");
     }
-    if (matches.some(isPlayoff)) {
-      throw new Error("Playoffs have already started");
+    const existing = matches.filter(isPlayoff);
+    if (existing.length > 0) {
+      if (!replace) throw new Error("Playoffs have already started");
+      if (existing.some((m) => m.winner_team_id || m.match_sets?.length > 0)) {
+        throw new Error("A playoff match already has a score. Clear it to change the pairings.");
+      }
     }
-    const pending = matches.filter((m) => !m.winner_team_id).length;
+    const pending = matches.filter((m) => !isPlayoff(m) && !m.winner_team_id).length;
     if (pending > 0) {
       throw new Error(`Finish the remaining ${pending} league matches first`);
     }
@@ -617,7 +678,15 @@ export class TournamentService {
       matches,
     });
 
-    const rows = this.buildPlayoffPairings(standings, size).map((p) => ({
+    if (existing.length > 0) {
+      const { error: clearError } = await supabase
+        .from("matches")
+        .delete()
+        .in("id", existing.map((m) => m.id));
+      if (clearError) throw clearError;
+    }
+
+    const rows = this.buildPlayoffPairings(standings, size, mode).map((p) => ({
       tournament_id: tournamentId,
       team_a_id: p.teamA.id,
       team_b_id: p.teamB.id,
@@ -769,3 +838,22 @@ export class TournamentService {
     return { championTeamId, changed };
   }
 }
+
+// Any write refreshes cached season stats (table, titles, recaps)
+markAfter(TournamentService, [
+  "createEvent",
+  "createTournament",
+  "createTeam",
+  "addTeamMember",
+  "deleteTeam",
+  "deleteAllTeams",
+  "generateRandomTeams",
+  "createTeamsFromPairs",
+  "startTournament",
+  "completeTournament",
+  "deleteTournament",
+  "saveMatchScore",
+  "createCustomMatch",
+  "generatePlayoffs",
+  "syncPlayoffs",
+]);
