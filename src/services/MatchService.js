@@ -56,7 +56,7 @@ export class MatchService {
       .select(
         `
         *,
-        tournament:tournaments(*),
+        tournament:tournaments(*, group:groups(owner_id)),
         group:groups(*),
         team_a:teams!matches_team_a_id_fkey(
           *,

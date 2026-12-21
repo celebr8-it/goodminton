@@ -8,6 +8,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useMatch } from '../hooks/useMatch';
+import { useAuth } from '../lib/AuthContext';
 import {
     ArrowLeft,
     Trophy,
@@ -33,6 +34,7 @@ const MatchDetail = () => {
     const navigate = useNavigate();
     const { state: navigationState } = useLocation();
     const { match, tournament, nextMatch, loading, error, saving, saveResult } = useMatch(matchId);
+    const { user } = useAuth();
 
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState([]);
@@ -80,6 +82,11 @@ const MatchDetail = () => {
     // Casual matches from the old groups have no tournament to go back to
     const isStandalone = !match.tournament_id;
     const isCompleted = !!match.winner_team_id;
+    // Organiser always; other players only while the tournament is live
+    const canScore = isStandalone
+        ? !!user && match.group?.owner_id === user.id
+        : TournamentService.canScore(match.tournament, user);
+    const showForm = editing && canScore;
     const defaultBackPath = isStandalone ? '/tournaments' : `/tournaments/${match.tournament_id}`;
     const returnTo = navigationState?.returnTo;
     const backPath = !isStandalone && typeof returnTo === 'string' && returnTo.startsWith(`${defaultBackPath}?`)
@@ -250,7 +257,7 @@ const MatchDetail = () => {
                 </div>
             )}
 
-            {!editing ? (
+            {!showForm ? (
                 /* ---------- Result view ---------- */
                 <>
                     <div className="card" style={{ padding: '16px' }}>
@@ -271,14 +278,21 @@ const MatchDetail = () => {
                                 </div>
                             ))}
                         </div>
-                        <button
-                            onClick={() => { setSavedNotice(null); setEditing(true); }}
-                            className="btn-secondary btn-block"
-                            style={{ marginTop: '16px' }}
-                        >
-                            <Pencil size={16} />
-                            Edit score
-                        </button>
+                        {savedSets.length === 0 && (
+                            <p style={{ color: 'var(--text-muted)', fontSize: '14px', textAlign: 'center', margin: 0 }}>
+                                {user ? 'Not played yet. Scores open while the tournament is live.' : 'Not played yet. Sign in to enter the score.'}
+                            </p>
+                        )}
+                        {canScore && (
+                            <button
+                                onClick={() => { setSavedNotice(null); setEditing(true); }}
+                                className="btn-secondary btn-block"
+                                style={{ marginTop: '16px' }}
+                            >
+                                <Pencil size={16} />
+                                {savedSets.length ? 'Edit score' : 'Enter score'}
+                            </button>
+                        )}
                     </div>
 
                     <div className="action-bar list-gap">
