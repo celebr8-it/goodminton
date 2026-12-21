@@ -1,12 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext';
 import { ArrowLeft, UserPlus, Trophy, Copy, Check, Plus, Users, Crown, Loader2, Trash2, AlertTriangle } from 'lucide-react';
 import Modal, { ModalFooter } from '../components/Modal';
 import { GroupService } from '../services/GroupService';
 import { UserService } from '../services/UserService';
-import { formatShortLabel } from '../lib/scoringFormat';
 import { supabase } from '../lib/supabase';
+import LoadingSpinner from '../components/LoadingSpinner';
+import EmptyState from '../components/EmptyState';
+import PlayerMark from '../components/ui/PlayerMark';
+import TournamentRow from '../components/TournamentRow';
+import MatchCard from '../components/MatchCard';
+
+const EMPTY_TEAMS = new Map();
 
 const GroupDetail = () => {
     const { groupId } = useParams();
@@ -32,16 +38,7 @@ const GroupDetail = () => {
 
     const joinCode = groupId ? groupId.substring(0, 6).toUpperCase() : '';
 
-    useEffect(() => {
-        fetchGroupData();
-        if (isGlobalAdmin) {
-            UserService.getAllPlayers()
-                .then(data => setGlobalPlayers(data))
-                .catch(err => console.error('Error fetching global players:', err));
-        }
-    }, [groupId, isGlobalAdmin]);
-
-    const fetchGroupData = async () => {
+    const fetchGroupData = useCallback(async () => {
         try {
             const [groupData, membersData, tournamentsData, matchesData] = await Promise.all([
                 GroupService.getGroupById(groupId),
@@ -59,7 +56,16 @@ const GroupDetail = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [groupId]);
+
+    useEffect(() => {
+        fetchGroupData();
+        if (isGlobalAdmin) {
+            UserService.getAllPlayers()
+                .then(data => setGlobalPlayers(data))
+                .catch(err => console.error('Error fetching global players:', err));
+        }
+    }, [fetchGroupData, isGlobalAdmin]);
 
     const handleCopyCode = () => {
         navigator.clipboard.writeText(joinCode);
@@ -165,15 +171,11 @@ const GroupDetail = () => {
     const isAdmin = group && group.owner_id === user?.id;
 
     if (loading) {
-        return (
-            <div style={{ display: 'flex', justifyContent: 'center', padding: '80px 0' }}>
-                <Loader2 className="animate-spin" size={36} style={{ color: 'var(--accent-primary)' }} />
-            </div>
-        );
+        return <LoadingSpinner label="Opening the group…" />;
     }
 
     if (!group) {
-        return <div className="empty-state">Group not found</div>;
+        return <EmptyState icon={Users} title="Group not found" description="It may have been deleted, or the link is wrong." action={{ label: 'Back to groups', onClick: () => navigate('/groups') }} />;
     }
 
     return (
@@ -187,34 +189,26 @@ const GroupDetail = () => {
             {/* Group Header */}
             <div className="card section-gap">
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '20px' }}>
-                    <div className="avatar avatar-xl">{group.name.charAt(0).toUpperCase()}</div>
+                    <PlayerMark id={group.id} name={group.name} size={64} />
                     <div style={{ flex: 1, minWidth: '200px' }}>
-                        <h1 style={{ fontSize: '24px', fontWeight: 700, marginBottom: '4px', color: 'var(--text-primary)' }}>
+                        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(30px, 5.5vw, 44px)', fontWeight: 540, lineHeight: 1.02, letterSpacing: '-0.025em', marginBottom: '6px', color: 'var(--ink)', overflowWrap: 'anywhere' }}>
                             {group.name}
                         </h1>
                         <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>
-                            {members.length} members • Code: <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{joinCode}</span>
+                            {members.length} members · Join code <span className="join-code">{joinCode}</span>
                         </p>
                     </div>
                     {isAdmin && (
-                        <div style={{ display: 'flex', gap: '12px' }}>
+                        <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
                             <button onClick={() => setShowInviteModal(true)} className="btn-primary">
                                 <UserPlus size={18} />
                                 Invite
                             </button>
                             <button
                                 onClick={() => setShowDeleteGroupModal(true)}
-                                style={{
-                                    padding: '10px',
-                                    borderRadius: '8px',
-                                    border: 'none',
-                                    cursor: 'pointer',
-                                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                                    color: '#EF4444',
-                                    display: 'flex',
-                                    alignItems: 'center'
-                                }}
-                                title="Delete Group"
+                                className="btn-danger-ghost"
+                                title="Delete group"
+                                aria-label="Delete group"
                             >
                                 <Trash2 size={18} />
                             </button>
@@ -232,37 +226,30 @@ const GroupDetail = () => {
                 <div className="grid-2">
                     {members.map((member) => (
                         <div key={member.id} className="item-row">
-                            <div className="avatar avatar-md">
-                                {member.avatar_url ? (
-                                    <img src={member.avatar_url} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
-                                ) : (
-                                    member.full_name?.charAt(0).toUpperCase() || member.email?.charAt(0).toUpperCase()
-                                )}
-                            </div>
+                            {member.avatar_url ? (
+                                <img src={member.avatar_url} alt="" className="avatar avatar-md" style={{ objectFit: 'cover' }} />
+                            ) : (
+                                <PlayerMark id={member.id} name={member.full_name || member.email} size={40} />
+                            )}
                             <div style={{ flex: 1, minWidth: 0 }}>
-                                <p style={{ fontWeight: 500, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                <p style={{ fontWeight: 650, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                     {member.full_name || 'Player'}
                                 </p>
                                 <p style={{ fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                     {member.email}
                                 </p>
                             </div>
-                            {member.role === 'admin' && <Crown size={16} style={{ color: '#F59E0B', flexShrink: 0 }} />}
+                            {member.role === 'admin' && <Crown size={16} style={{ color: 'var(--form)', flexShrink: 0 }} aria-label="Admin" />}
                             {(isAdmin || isGlobalAdmin) && member.id !== group.owner_id && (
                                 <button
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         handleRemoveMember(member.id);
                                     }}
-                                    style={{
-                                        padding: '6px',
-                                        borderRadius: '6px',
-                                        border: 'none',
-                                        background: 'transparent',
-                                        color: '#EF4444',
-                                        cursor: 'pointer',
-                                    }}
+                                    className="icon-btn icon-btn-ghost"
+                                    style={{ color: 'var(--umpire)', marginLeft: '8px' }}
                                     title="Remove member"
+                                    aria-label={`Remove ${member.full_name || 'member'}`}
                                 >
                                     <Trash2 size={16} />
                                 </button>
@@ -294,29 +281,9 @@ const GroupDetail = () => {
                         {isAdmin && <p style={{ fontSize: '13px' }}>Create one to get started!</p>}
                     </div>
                 ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <div className="t-list">
                         {tournaments.map((tournament) => (
-                            <div
-                                key={tournament.id}
-                                onClick={() => navigate(`/tournaments/${tournament.id}`)}
-                                className="item-row card-hover"
-                                style={{ cursor: 'pointer' }}
-                            >
-                                <div style={{ flex: 1 }}>
-                                    <h3 style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '4px' }}>
-                                        {tournament.name}
-                                    </h3>
-                                    <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-                                        {formatShortLabel(tournament)}
-                                    </p>
-                                </div>
-                                <span className={tournament.status === 'active' ? 'badge badge-success' : 'badge badge-draft'}>
-                                    {tournament.status === 'active' ? 'Active' : 'Draft'}
-                                </span>
-                                <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" style={{ color: 'var(--text-muted)' }}>
-                                    <path d="M9 5l7 7-7 7" strokeLinecap="round" strokeLinejoin="round" />
-                                </svg>
-                            </div>
+                            <TournamentRow key={tournament.id} tournament={tournament} />
                         ))}
                     </div>
                 )}
@@ -344,55 +311,16 @@ const GroupDetail = () => {
                         {isAdmin && <p style={{ fontSize: '13px' }}>Create a match for practice or friendly games!</p>}
                     </div>
                 ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                        {matches.map((match) => {
-                            const isCompleted = match.status === 'completed';
-                            const isInProgress = match.status === 'in_progress';
-
-                            return (
-                                <div
-                                    key={match.id}
-                                    onClick={() => navigate(`/matches/${match.id}`)}
-                                    className="item-row card-hover"
-                                    style={{ cursor: 'pointer', gap: '16px' }}
-                                >
-                                    <div style={{ flex: 1, textAlign: 'center' }}>
-                                        <p style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-primary)', marginBottom: '4px' }}>
-                                            {match.team_a?.name || 'Team A'}
-                                        </p>
-                                        <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                                            ({match.team_a?.team_members?.map(tm => tm.players?.full_name || tm.players?.email).join(', ') || 'Players'})
-                                        </p>
-                                    </div>
-
-                                    <div style={{ padding: '0 12px' }}>
-                                        <span className={isCompleted ? 'badge badge-success' : isInProgress ? 'badge badge-primary' : 'badge badge-draft'}>
-                                            {isCompleted ? 'Completed' : isInProgress ? 'In Progress' : 'VS'}
-                                        </span>
-                                    </div>
-
-                                    <div style={{ flex: 1, textAlign: 'center' }}>
-                                        <p style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-primary)', marginBottom: '4px' }}>
-                                            {match.team_b?.name || 'Team B'}
-                                        </p>
-                                        <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                                            ({match.team_b?.team_members?.map(tm => tm.players?.full_name || tm.players?.email).join(', ') || 'Players'})
-                                        </p>
-                                    </div>                                    {isCompleted && match.winner_team_id && (
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--success-color)' }}>
-                                            <Trophy size={14} />
-                                            <span style={{ fontSize: '12px', fontWeight: 600 }}>
-                                                {match.winner_team_id === match.team_a_id ? match.team_a?.name : match.team_b?.name} Won
-                                            </span>
-                                        </div>
-                                    )}
-
-                                    <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" style={{ color: 'var(--text-muted)' }}>
-                                        <path d="M9 5l7 7-7 7" strokeLinecap="round" strokeLinejoin="round" />
-                                    </svg>
-                                </div>
-                            );
-                        })}
+                    <div className="list-gap">
+                        {matches.map((match) => (
+                            <MatchCard
+                                key={match.id}
+                                match={match}
+                                teamsById={EMPTY_TEAMS}
+                                label={match.status === 'completed' ? 'Friendly · played' : match.status === 'in_progress' ? 'Friendly · in progress' : 'Friendly · to play'}
+                                onClick={() => navigate(`/matches/${match.id}`)}
+                            />
+                        ))}
                     </div>
                 )}
             </div>
@@ -417,7 +345,7 @@ const GroupDetail = () => {
                         backgroundColor: 'color-mix(in srgb, var(--accent-primary) 8%, transparent)',
                         border: '1px solid color-mix(in srgb, var(--accent-primary) 15%, transparent)'
                     }}>
-                        <span style={{ flex: 1, fontSize: '24px', fontWeight: 700, fontFamily: 'monospace', color: 'var(--accent-primary)' }}>
+                        <span style={{ flex: 1, fontSize: '26px', fontWeight: 850, fontStretch: '125%', letterSpacing: '0.12em', fontVariantNumeric: 'tabular-nums', color: 'var(--accent-primary)' }}>
                             {joinCode}
                         </span>
                         <button
@@ -427,11 +355,11 @@ const GroupDetail = () => {
                                 borderRadius: '8px',
                                 border: 'none',
                                 cursor: 'pointer',
-                                backgroundColor: copied ? '#D1FAE5' : 'color-mix(in srgb, var(--accent-primary) 10%, transparent)',
-                                transition: 'all 0.2s'
+                                backgroundColor: copied ? 'var(--mint-soft)' : 'var(--form-soft)',
+                                transition: 'background-color 160ms ease'
                             }}
                         >
-                            {copied ? <Check size={18} style={{ color: '#059669' }} /> : <Copy size={18} style={{ color: 'var(--accent-primary)' }} />}
+                            {copied ? <Check size={18} style={{ color: 'var(--mint-ink)' }} /> : <Copy size={18} style={{ color: 'var(--accent-primary)' }} />}
                         </button>
                     </div>
                 </div>
@@ -481,7 +409,7 @@ const GroupDetail = () => {
                                         gap: '12px',
                                         borderBottom: '1px solid var(--border-color)',
                                         cursor: 'pointer',
-                                        backgroundColor: selectedPlayers.includes(player.id) ? 'rgba(79, 70, 229, 0.1)' : 'transparent'
+                                        backgroundColor: selectedPlayers.includes(player.id) ? 'var(--highlight)' : 'transparent'
                                     }}
                                     onClick={() => togglePlayerSelection(player.id)}
                                 >
@@ -529,26 +457,11 @@ const GroupDetail = () => {
                 title="Delete Group"
                 description="Are you sure you want to delete this group?"
             >
-                <div style={{ padding: '20px 0' }}>
-                    <div style={{
-                        padding: '16px',
-                        borderRadius: '8px',
-                        backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                        border: '1px solid #EF4444',
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        gap: '12px'
-                    }}>
-                        <AlertTriangle size={20} style={{ color: '#EF4444', flexShrink: 0, marginTop: '2px' }} />
-                        <div>
-                            <p style={{ fontSize: '14px', color: '#EF4444', fontWeight: 600, marginBottom: '4px' }}>
-                                This action cannot be undone
-                            </p>
-                            <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-                                All tournaments, teams, matches, and members in this group will be permanently deleted.
-                            </p>
-                        </div>
-                    </div>
+                <div className="notice notice-error" style={{ margin: '4px 0 0' }}>
+                    <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: '1px' }} />
+                    <span>
+                        <strong>This can’t be undone.</strong> All tournaments, teams, matches and members in this group will be permanently deleted.
+                    </span>
                 </div>
 
                 <ModalFooter>
@@ -562,18 +475,7 @@ const GroupDetail = () => {
                     <button
                         onClick={handleDeleteGroup}
                         disabled={deleting}
-                        style={{
-                            padding: '10px 20px',
-                            borderRadius: '8px',
-                            border: 'none',
-                            cursor: 'pointer',
-                            backgroundColor: '#EF4444',
-                            color: 'white',
-                            fontWeight: 600,
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px'
-                        }}
+                        className="btn-primary btn-danger"
                     >
                         {deleting ? <Loader2 className="animate-spin" size={16} /> : <Trash2 size={16} />}
                         {deleting ? 'Deleting...' : 'Delete Group'}

@@ -1,17 +1,25 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
+import { EASE_DRAWER, EASE_OUT } from '../lib/motion';
+
+const SIZES = { sm: '420px', md: '540px', lg: '720px', xl: '960px' };
+
+const useIsSheet = () => {
+    const [sheet, setSheet] = React.useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches);
+    useEffect(() => {
+        const mq = window.matchMedia('(max-width: 639px)');
+        const onChange = () => setSheet(mq.matches);
+        mq.addEventListener('change', onChange);
+        return () => mq.removeEventListener('change', onChange);
+    }, []);
+    return sheet;
+};
 
 /**
- * Reusable Modal Component
- * 
- * @param {boolean} isOpen - Controls modal visibility
- * @param {function} onClose - Callback when modal should close
- * @param {string} title - Modal title
- * @param {string} description - Optional subtitle/description
- * @param {React.ReactNode} children - Modal content
- * @param {string} size - Modal size: 'sm', 'md', 'lg', 'xl'
- * @param {boolean} showCloseButton - Show X button in header
- * @param {boolean} closeOnBackdropClick - Close when clicking outside
+ * Dialog. On phones it rises as a bottom sheet; on larger screens it is a
+ * centred sheet of paper. Escape and backdrop close it; focus moves inside.
  */
 const Modal = ({
     isOpen = false,
@@ -23,209 +31,123 @@ const Modal = ({
     showCloseButton = true,
     closeOnBackdropClick = true,
 }) => {
-    // Close on Escape key
+    const reduce = useReducedMotion();
+    const isSheet = useIsSheet();
+    const titleId = useId();
+    const panelRef = useRef(null);
+    const onCloseRef = useRef(onClose);
     useEffect(() => {
-        const handleEscape = (e) => {
-            if (e.key === 'Escape' && isOpen) {
-                onClose();
-            }
+        onCloseRef.current = onClose;
+    }, [onClose]);
+
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        const previouslyFocused = document.activeElement;
+        const onKey = (e) => {
+            if (e.key === 'Escape') onCloseRef.current?.();
         };
-
-        if (isOpen) {
-            document.addEventListener('keydown', handleEscape);
-            // Prevent body scroll when modal is open
-            document.body.style.overflow = 'hidden';
-        }
-
+        document.addEventListener('keydown', onKey);
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        // Focus the first field if there is one, otherwise the panel
+        requestAnimationFrame(() => {
+            const panel = panelRef.current;
+            if (!panel || panel.contains(document.activeElement)) return;
+            const field = panel.querySelector('input:not([type=hidden]), select, textarea');
+            (field || panel).focus({ preventScroll: true });
+        });
         return () => {
-            document.removeEventListener('keydown', handleEscape);
-            document.body.style.overflow = 'unset';
+            document.removeEventListener('keydown', onKey);
+            document.body.style.overflow = prevOverflow;
+            previouslyFocused?.focus?.({ preventScroll: true });
         };
-    }, [isOpen, onClose]);
+    }, [isOpen]);
 
-    if (!isOpen) return null;
+    const panelMotion = reduce
+        ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } }
+        : isSheet
+            ? {
+                initial: { y: '100%' },
+                animate: { y: 0, transition: { duration: 0.42, ease: EASE_DRAWER } },
+                exit: { y: '100%', transition: { duration: 0.26, ease: EASE_DRAWER } },
+            }
+            : {
+                initial: { opacity: 0, y: 12, scale: 0.97 },
+                animate: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.3, ease: EASE_OUT } },
+                exit: { opacity: 0, y: 6, scale: 0.98, transition: { duration: 0.18, ease: EASE_OUT } },
+            };
 
-    const handleBackdropClick = () => {
-        if (closeOnBackdropClick) {
-            onClose();
-        }
-    };
-
-    // Size configurations
-    const sizeClasses = {
-        sm: '400px',
-        md: '560px',
-        lg: '720px',
-        xl: '960px',
-    };
-
-    return (
-        <>
-            {/* Backdrop */}
-            <div
-                className="modal-backdrop"
-                onClick={handleBackdropClick}
-                style={{
-                    position: 'fixed',
-                    inset: 0,
-                    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-                    backdropFilter: 'blur(4px)',
-                    zIndex: 1000,
-                    animation: 'fadeIn 0.2s ease-out',
-                }}
-            />
-
-            {/* Modal Container */}
-            <div
-                className="modal-container"
-                style={{
-                    position: 'fixed',
-                    inset: 0,
-                    zIndex: 1001,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '20px',
-                    overflowY: 'auto',
-                }}
-            >
-                {/* Modal Content */}
-                <div
-                    className="modal-content card"
-                    onClick={(e) => e.stopPropagation()}
-                    style={{
-                        width: '100%',
-                        maxWidth: sizeClasses[size],
-                        margin: 'auto',
-                        position: 'relative',
-                        animation: 'slideUp 0.3s ease-out',
-                    }}
-                >
-                    {/* Header */}
-                    {(title || showCloseButton) && (
-                        <div style={{
-                            display: 'flex',
-                            alignItems: 'flex-start',
-                            justifyContent: 'space-between',
-                            marginBottom: description ? '8px' : '24px',
-                        }}>
-                            {title && (
-                                <div style={{ flex: 1 }}>
-                                    <h2 style={{
-                                        fontSize: '20px',
-                                        fontWeight: 700,
-                                        color: 'var(--text-primary)',
-                                        marginBottom: description ? '4px' : '0',
-                                        lineHeight: 1.3,
-                                    }}>
-                                        {title}
-                                    </h2>
-                                    {description && (
-                                        <p style={{
-                                            fontSize: '14px',
-                                            color: 'var(--text-muted)',
-                                            lineHeight: 1.5,
-                                        }}>
-                                            {description}
-                                        </p>
+    return createPortal(
+        <AnimatePresence>
+            {isOpen && (
+                <>
+                    <motion.div
+                        key="backdrop"
+                        className="modal-backdrop"
+                        onClick={closeOnBackdropClick ? onClose : undefined}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1, transition: { duration: 0.24, ease: EASE_OUT } }}
+                        exit={{ opacity: 0, transition: { duration: 0.2 } }}
+                    />
+                    <div className="modal-container" key="container">
+                        <motion.div
+                            ref={panelRef}
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby={title ? titleId : undefined}
+                            tabIndex={-1}
+                            className="modal-content card"
+                            style={{ maxWidth: SIZES[size] || SIZES.md, outline: 'none' }}
+                            onClick={(e) => e.stopPropagation()}
+                            {...panelMotion}
+                        >
+                            <div className="modal-grip" aria-hidden="true" />
+                            {(title || showCloseButton) && (
+                                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', marginBottom: '18px' }}>
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                        {title && (
+                                            <h2 id={titleId} style={{ fontFamily: 'var(--font-display)', fontSize: '25px', fontWeight: 560, lineHeight: 1.15, letterSpacing: '-0.015em' }}>
+                                                {title}
+                                            </h2>
+                                        )}
+                                        {description && (
+                                            <p style={{ fontSize: '14px', color: 'var(--ink-2)', marginTop: '4px', lineHeight: 1.5 }}>{description}</p>
+                                        )}
+                                    </div>
+                                    {showCloseButton && (
+                                        <button type="button" onClick={onClose} aria-label="Close" className="icon-btn icon-btn-ghost" style={{ marginTop: '-6px', marginRight: '-8px' }}>
+                                            <X size={20} />
+                                        </button>
                                     )}
                                 </div>
                             )}
-
-                            {showCloseButton && (
-                                <button
-                                    onClick={onClose}
-                                    aria-label="Close modal"
-                                    style={{
-                                        padding: '8px',
-                                        borderRadius: '8px',
-                                        border: 'none',
-                                        background: 'transparent',
-                                        cursor: 'pointer',
-                                        color: 'var(--text-muted)',
-                                        transition: 'background-color 0.2s',
-                                        flexShrink: 0,
-                                        marginLeft: '12px',
-                                    }}
-                                    onMouseEnter={(e) => {
-                                        e.currentTarget.style.backgroundColor = 'var(--bg-primary)';
-                                    }}
-                                    onMouseLeave={(e) => {
-                                        e.currentTarget.style.backgroundColor = 'transparent';
-                                    }}
-                                >
-                                    <X size={22} />
-                                </button>
-                            )}
-                        </div>
-                    )}
-
-                    {/* Body */}
-                    <div style={{
-                        paddingTop: (title || description) ? '0' : '0',
-                    }}>
-                        {children}
+                            {children}
+                        </motion.div>
                     </div>
-                </div>
-            </div>
-
-            {/* Animations */}
-            <style>
-                {`
-          @keyframes fadeIn {
-            from {
-              opacity: 0;
-            }
-            to {
-              opacity: 1;
-            }
-          }
-
-          @keyframes slideUp {
-            from {
-              opacity: 0;
-              transform: translateY(20px) scale(0.95);
-            }
-            to {
-              opacity: 1;
-              transform: translateY(0) scale(1);
-            }
-          }
-        `}
-            </style>
-        </>
+                </>
+            )}
+        </AnimatePresence>,
+        document.body
     );
 };
 
-/**
- * Modal Footer Component
- * Use this for consistent action buttons at the bottom
- */
-export const ModalFooter = ({ children, align = 'right' }) => {
-    return (
-        <div style={{
+/** Action row at the bottom of a modal. */
+export const ModalFooter = ({ children, align = 'right' }) => (
+    <div
+        style={{
             display: 'flex',
-            gap: '12px',
+            flexWrap: 'wrap',
+            gap: '10px',
             justifyContent: align === 'right' ? 'flex-end' : align === 'left' ? 'flex-start' : 'space-between',
-            paddingTop: '20px',
-            borderTop: '1px solid var(--border-color)',
-            marginTop: '24px',
-        }}>
-            {children}
-        </div>
-    );
-};
+            paddingTop: '18px',
+            borderTop: '1px solid var(--rule)',
+            marginTop: '22px',
+        }}
+    >
+        {children}
+    </div>
+);
 
-/**
- * Modal Body Component
- * Use this for consistent spacing
- */
-export const ModalBody = ({ children }) => {
-    return (
-        <div style={{ marginBottom: '0' }}>
-            {children}
-        </div>
-    );
-};
+export const ModalBody = ({ children }) => <div>{children}</div>;
 
 export default Modal;

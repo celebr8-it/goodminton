@@ -1,439 +1,211 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Users, Shuffle, BarChart3, ChevronRight, Zap, Target, Award } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
+import { ArrowRight, RotateCcw, Moon, Sun } from 'lucide-react';
 import GoodmintonLogo from '../components/GoodmintonLogo';
+import { UmpireCircle, Highlight, Tick } from '../components/ui/Marks';
+import CourtLines from '../components/ui/CourtLines';
+import Shuttle from '../components/ui/Shuttle';
+import Doodle from '../components/ui/Doodle';
+import { useTheme } from '../lib/ThemeContext';
+import { EASE_OUT } from '../lib/motion';
+import '../styles/landing.css';
 
-const LandingPage = () => {
-    const navigate = useNavigate();
-    const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
-    const heroRef = useRef(null);
+/** A deterministic example rally that ends 21–19 after a scare at 19–all. */
+const RALLY = (() => {
+    const pattern = 'AABABBAAABABBABAAABBABABABBAABABBBAABBAA';
+    const points = [];
+    let a = 0;
+    let b = 0;
+    for (const ch of pattern) {
+        if (a === 21 || b === 21) break;
+        if (ch === 'A') a += 1;
+        else b += 1;
+        if (b >= 20 && a < 19) b = 19; // keep it close
+        points.push([a, b]);
+    }
+    while (points[points.length - 1][0] < 21) {
+        const [pa, pb] = points[points.length - 1];
+        points.push(pb < 19 ? [pa, pb + 1] : [pa + 1, pb]);
+    }
+    return points;
+})();
+
+function DemoSheet() {
+    const reduce = useReducedMotion();
+    const [step, setStep] = useState(reduce ? RALLY.length - 1 : 0);
+    const [run, setRun] = useState(0);
+    const done = step >= RALLY.length - 1;
+    const [a, b] = RALLY[step];
 
     useEffect(() => {
-        const handleMouseMove = (e) => {
-            if (heroRef.current) {
-                const rect = heroRef.current.getBoundingClientRect();
-                const x = (e.clientX - rect.left - rect.width / 2) / rect.width;
-                const y = (e.clientY - rect.top - rect.height / 2) / rect.height;
-                setMousePosition({ x, y });
-            }
-        };
+        if (reduce || done) return undefined;
+        const id = setTimeout(() => setStep((s) => s + 1), step === 0 ? 700 : a >= 18 && b >= 18 ? 360 : 120);
+        return () => clearTimeout(id);
+    }, [step, done, reduce, a, b, run]);
 
-        window.addEventListener('mousemove', handleMouseMove);
-        return () => window.removeEventListener('mousemove', handleMouseMove);
-    }, []);
+    const replay = () => {
+        setStep(0);
+        setRun((r) => r + 1);
+    };
 
-    const features = [
-        {
-            icon: Users,
-            title: 'Group Management',
-            description: 'Create groups and invite your badminton buddies with a simple code.'
-        },
-        {
-            icon: Shuffle,
-            title: 'Random Teams',
-            description: 'Generate balanced teams automatically with one click.'
-        },
-        {
-            icon: Target,
-            title: 'Match Tracking',
-            description: 'Record scores and track every set in your matches.'
-        },
-        {
-            icon: BarChart3,
-            title: 'Analytics',
-            description: 'View player stats and performance over time.'
-        }
-    ];
+    const boxes = (n) => Array.from({ length: 21 }, (_, i) => <span key={i} className={i < n ? 'on' : ''} />);
+    // which half of the court the last point landed in
+    const prev = RALLY[Math.max(0, step - 1)];
+    const lastToA = step > 0 && a > prev[0];
 
     return (
-        <div style={{ minHeight: '100vh', background: '#0F172A' }}>
-            {/* Hero Section */}
-            <div
-                ref={heroRef}
-                style={{
-                    minHeight: '100vh',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '24px',
-                    position: 'relative',
-                    overflow: 'hidden'
-                }}
-            >
-                {/* Animated Background Orbs */}
-                <div
-                    style={{
-                        position: 'absolute',
-                        top: '5%',
-                        left: '5%',
-                        width: '500px',
-                        height: '500px',
-                        borderRadius: '50%',
-                        background: 'radial-gradient(circle, rgba(99, 102, 241, 0.4) 0%, transparent 70%)',
-                        filter: 'blur(80px)',
-                        transform: `translate(${mousePosition.x * 40}px, ${mousePosition.y * 40}px)`,
-                        transition: 'transform 0.4s ease-out',
-                        pointerEvents: 'none'
-                    }}
-                />
-                <div
-                    style={{
-                        position: 'absolute',
-                        bottom: '5%',
-                        right: '5%',
-                        width: '600px',
-                        height: '600px',
-                        borderRadius: '50%',
-                        background: 'radial-gradient(circle, rgba(139, 92, 246, 0.3) 0%, transparent 70%)',
-                        filter: 'blur(100px)',
-                        transform: `translate(${mousePosition.x * -50}px, ${mousePosition.y * -50}px)`,
-                        transition: 'transform 0.4s ease-out',
-                        pointerEvents: 'none'
-                    }}
-                />
-                <div
-                    style={{
-                        position: 'absolute',
-                        top: '40%',
-                        right: '30%',
-                        width: '350px',
-                        height: '350px',
-                        borderRadius: '50%',
-                        background: 'radial-gradient(circle, rgba(59, 130, 246, 0.25) 0%, transparent 70%)',
-                        filter: 'blur(60px)',
-                        transform: `translate(${mousePosition.x * 60}px, ${mousePosition.y * 60}px)`,
-                        transition: 'transform 0.3s ease-out',
-                        pointerEvents: 'none'
-                    }}
-                />
-
-                {/* Grid Pattern */}
-                <div
-                    style={{
-                        position: 'absolute',
-                        inset: 0,
-                        backgroundImage: `
-                            linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
-                            linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)
-                        `,
-                        backgroundSize: '80px 80px',
-                        transform: `translate(${mousePosition.x * 15}px, ${mousePosition.y * 15}px)`,
-                        transition: 'transform 0.5s ease-out',
-                        pointerEvents: 'none'
-                    }}
-                />
-
-                {/* Navigation */}
-                <nav style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    padding: '20px 32px',
-                    display: 'flex',
-                    gap: '12px',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    zIndex: 20
-                }}>
-                    <GoodmintonLogo dark />
-                    <button
-                        onClick={() => navigate('/auth')}
-                        style={{
-                            flexShrink: 0,
-                            padding: '10px 20px',
-                            background: 'rgba(255, 255, 255, 0.1)',
-                            border: '1px solid rgba(255, 255, 255, 0.2)',
-                            borderRadius: '10px',
-                            color: '#F8FAFC',
-                            fontSize: '14px',
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            transition: 'all 0.2s'
-                        }}
+        <motion.figure
+            className="demo-sheet"
+            style={{ margin: 0 }}
+            initial={reduce ? false : { opacity: 0, y: 24, rotate: 3 }}
+            animate={{ opacity: 1, y: 0, rotate: 1 }}
+            transition={{ duration: 0.8, ease: EASE_OUT, delay: 0.15 }}
+            aria-label="Example scoresheet: a match being scored point by point"
+        >
+            <span className="tape" aria-hidden="true" />
+            <div className="demo-head">
+                <span>Friday Night Cup · Final</span>
+                <span>Court 2</span>
+            </div>
+            <div className="demo-court" aria-hidden="true">
+                <CourtLines className="demo-court-lines" preserveAspectRatio="none" delay={0.4} strokeWidth={1.3} />
+                {step > 0 && (
+                    <motion.span
+                        key={step}
+                        className="demo-shuttle"
+                        initial={{ left: lastToA ? '72%' : '22%', y: 0, scaleX: lastToA ? -1 : 1 }}
+                        animate={{ left: lastToA ? '22%' : '72%', y: [0, -26, 0] }}
+                        transition={{ duration: a >= 18 && b >= 18 ? 0.34 : 0.12, ease: 'easeOut' }}
                     >
-                        Sign In
+                        <Shuttle size={24} />
+                    </motion.span>
+                )}
+            </div>
+            <div className="demo-rally">
+                <div className="demo-rally-row">
+                    <span className="demo-rally-name">Asha &amp; Dev</span>
+                    <div className="demo-points" aria-hidden="true">
+                        {boxes(a)}
+                    </div>
+                    <span className="demo-score">
+                        {done ? (
+                            <UmpireCircle key={run} delay={0.1}>
+                                {a}
+                            </UmpireCircle>
+                        ) : (
+                            a
+                        )}
+                    </span>
+                </div>
+                <div className="demo-rally-row">
+                    <span className="demo-rally-name" style={{ color: done ? 'rgb(255 253 248 / 0.6)' : undefined }}>
+                        Kiran &amp; Mo
+                    </span>
+                    <div className="demo-points" aria-hidden="true">
+                        {boxes(b)}
+                    </div>
+                    <span className="demo-score" style={{ color: done ? 'rgb(255 253 248 / 0.6)' : undefined }}>
+                        {b}
+                    </span>
+                </div>
+            </div>
+            <figcaption className="demo-foot">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    {done ? (
+                        <>
+                            <Tick key={run} size={16} /> Winners move into the final automatically
+                        </>
+                    ) : a >= 19 && b >= 19 ? (
+                        'Deuce. Nobody breathe.'
+                    ) : (
+                        'Scoring…'
+                    )}
+                </span>
+                {done && !reduce && (
+                    <button type="button" className="btn-link" onClick={replay} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <RotateCcw size={14} /> Replay
                     </button>
-                </nav>
+                )}
+            </figcaption>
+        </motion.figure>
+    );
+}
 
-                {/* Hero Content */}
-                <div style={{
-                    position: 'relative',
-                    zIndex: 10,
-                    textAlign: 'center',
-                    maxWidth: '800px',
-                    transform: `translate(${mousePosition.x * -8}px, ${mousePosition.y * -8}px)`,
-                    transition: 'transform 0.4s ease-out'
-                }}>
-                    <div style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        padding: '8px 16px',
-                        background: 'rgba(99, 102, 241, 0.2)',
-                        borderRadius: '20px',
-                        marginBottom: '24px',
-                        border: '1px solid rgba(99, 102, 241, 0.3)'
-                    }}>
-                        <Zap size={14} color="#A5B4FC" />
-                        <span style={{ fontSize: '13px', color: '#A5B4FC', fontWeight: 500 }}>
-                            The ultimate badminton tournament manager
-                        </span>
-                    </div>
+const STEPS = [
+    ['Teams', 'Shuffle pairs or pick them by hand.'],
+    ['League', 'Round robin, live table, tie-breaks done for you.'],
+    ['Playoffs', 'Top seeds into a bracket. Winners advance on save.'],
+    ['Belts', 'Ten live titles. Beat the stat and the belt is yours.'],
+    ['Recap', 'At year end, everyone gets their season, scored.'],
+];
 
-                    <h1 style={{
-                        fontSize: 'clamp(40px, 8vw, 72px)',
-                        fontWeight: 800,
-                        lineHeight: 1.1,
-                        marginBottom: '24px',
-                        background: 'linear-gradient(135deg, #FFFFFF 0%, #94A3B8 100%)',
-                        WebkitBackgroundClip: 'text',
-                        WebkitTextFillColor: 'transparent',
-                        letterSpacing: '-2px'
-                    }}>
-                        Organize. Play.
-                        <br />
-                        <span style={{
-                            background: 'linear-gradient(135deg, #A5B4FC 0%, #6366F1 100%)',
-                            WebkitBackgroundClip: 'text',
-                            WebkitTextFillColor: 'transparent'
-                        }}>
-                            Dominate.
-                        </span>
-                    </h1>
+const LandingPage = () => {
+    const reduce = useReducedMotion();
+    const { theme, toggleTheme } = useTheme();
+    const rise = (delay) => (reduce ? {} : { initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.6, ease: EASE_OUT, delay } });
+    const year = useMemo(() => new Date().getFullYear(), []);
 
-                    <p style={{
-                        fontSize: '18px',
-                        color: '#94A3B8',
-                        lineHeight: 1.7,
-                        marginBottom: '40px',
-                        maxWidth: '600px',
-                        margin: '0 auto 40px'
-                    }}>
-                        Create groups, generate random teams, track match scores,
-                        and crush your friends in badminton tournaments.
-                    </p>
-
-                    <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
-                        <button
-                            onClick={() => navigate('/auth')}
-                            style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '10px',
-                                padding: '18px 32px',
-                                background: 'linear-gradient(135deg, #6366F1, #4F46E5)',
-                                border: 'none',
-                                borderRadius: '14px',
-                                color: 'white',
-                                fontSize: '16px',
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                                boxShadow: '0 20px 40px rgba(99, 102, 241, 0.4)',
-                                transition: 'all 0.2s'
-                            }}
-                        >
-                            Get Started Free
-                            <ChevronRight size={20} />
-                        </button>
-                        <button
-                            onClick={() => document.getElementById('features').scrollIntoView({ behavior: 'smooth' })}
-                            style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '10px',
-                                padding: '18px 32px',
-                                background: 'rgba(255, 255, 255, 0.05)',
-                                border: '1px solid rgba(255, 255, 255, 0.15)',
-                                borderRadius: '14px',
-                                color: '#E2E8F0',
-                                fontSize: '16px',
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                                transition: 'all 0.2s'
-                            }}
-                        >
-                            Learn More
-                        </button>
-                    </div>
+    return (
+        <div className="land">
+            <header className="land-top">
+                <GoodmintonLogo dark={theme === 'dark'} />
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <button type="button" onClick={toggleTheme} className="icon-btn icon-btn-ghost" aria-label="Toggle theme">
+                        {theme === 'light' ? <Moon size={19} /> : <Sun size={19} />}
+                    </button>
+                    <Link to="/auth" className="btn-secondary">
+                        Sign in
+                    </Link>
                 </div>
+            </header>
 
-                {/* Scroll Indicator */}
-                <div style={{
-                    position: 'absolute',
-                    bottom: '40px',
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: '8px',
-                    animation: 'bounce 2s infinite'
-                }}>
-                    <span style={{ fontSize: '12px', color: '#64748B' }}>Scroll</span>
-                    <div style={{
-                        width: '24px',
-                        height: '40px',
-                        border: '2px solid #334155',
-                        borderRadius: '12px',
-                        display: 'flex',
-                        justifyContent: 'center',
-                        paddingTop: '8px'
-                    }}>
-                        <div style={{
-                            width: '4px',
-                            height: '8px',
-                            background: '#6366F1',
-                            borderRadius: '2px',
-                            animation: 'scrollDot 2s infinite'
-                        }} />
+            <main>
+                <section className="land-hero">
+                    <Doodle shape="sparkle" className="doodle-float hide-sm" size={36} fill style={{ left: '46%', top: 30, color: 'var(--butter)' }} delay={1} inView={false} />
+                    <Doodle shape="swirl" className="doodle-float hide-sm" size={48} style={{ left: 6, bottom: 10, color: 'var(--mint)' }} delay={1.2} inView={false} />
+                    <div>
+                        <motion.div className="folio" style={{ marginBottom: 18 }} {...rise(0)}>
+                            <b>{year}</b> the group scrapbook
+                        </motion.div>
+                        <motion.h1 className="land-title" {...rise(0.04)}>
+                            Your group’s badminton, <em>scored <Highlight delay={0.8}>properly</Highlight>!</em>
+                        </motion.h1>
+                        <motion.p className="land-sub" {...rise(0.12)}>
+                            Goodminton runs your friendly tournaments from the first shuffle to the final, with scores entered courtside in seconds. Nobody has to argue from memory.
+                        </motion.p>
+                        <motion.div className="land-ctas" {...rise(0.22)}>
+                            <Link to="/auth?mode=signup" className="btn-primary btn-lg">
+                                Create an account <ArrowRight size={18} />
+                            </Link>
+                            <Link to="/auth" className="btn-secondary btn-lg">
+                                I already play
+                            </Link>
+                        </motion.div>
+                        <motion.p className="land-note" {...rise(0.4)}>
+                            Free. Made by and for one very competitive group.
+                        </motion.p>
                     </div>
-                </div>
-            </div>
+                    <DemoSheet />
+                </section>
 
-            {/* Features Section */}
-            <div id="features" style={{
-                padding: '100px 24px',
-                background: 'linear-gradient(180deg, #0F172A 0%, #1E293B 100%)'
-            }}>
-                <div style={{ maxWidth: '1100px', margin: '0 auto' }}>
-                    <div style={{ textAlign: 'center', marginBottom: '60px' }}>
-                        <h2 style={{
-                            fontSize: '36px',
-                            fontWeight: 700,
-                            color: '#F8FAFC',
-                            marginBottom: '16px'
-                        }}>
-                            Everything you need
-                        </h2>
-                        <p style={{ fontSize: '18px', color: '#94A3B8', maxWidth: '500px', margin: '0 auto' }}>
-                            Simple, powerful tools to run your badminton tournaments like a pro.
-                        </p>
+                <section className="land-steps" aria-labelledby="steps-title">
+                    <div className="sheet-heading">
+                        <h2 id="steps-title">Order of play</h2>
                     </div>
-
-                    <div style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-                        gap: '24px'
-                    }}>
-                        {features.map((feature, index) => (
-                            <div
-                                key={index}
-                                style={{
-                                    padding: '32px',
-                                    background: 'rgba(30, 41, 59, 0.5)',
-                                    borderRadius: '20px',
-                                    border: '1px solid rgba(255, 255, 255, 0.08)',
-                                    transition: 'all 0.3s'
-                                }}
-                            >
-                                <div style={{
-                                    width: '56px',
-                                    height: '56px',
-                                    borderRadius: '14px',
-                                    background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.2), rgba(139, 92, 246, 0.2))',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    marginBottom: '20px'
-                                }}>
-                                    <feature.icon size={26} color="#A5B4FC" />
-                                </div>
-                                <h3 style={{
-                                    fontSize: '18px',
-                                    fontWeight: 600,
-                                    color: '#F8FAFC',
-                                    marginBottom: '12px'
-                                }}>
-                                    {feature.title}
-                                </h3>
-                                <p style={{
-                                    fontSize: '15px',
-                                    color: '#94A3B8',
-                                    lineHeight: 1.6
-                                }}>
-                                    {feature.description}
-                                </p>
-                            </div>
+                    <ol>
+                        {STEPS.map(([title, text], i) => (
+                            <li key={title}>
+                                <span className="land-step-no">{String(i + 1).padStart(2, '0')}</span>
+                                <h3>{title}</h3>
+                                <p>{text}</p>
+                            </li>
                         ))}
-                    </div>
-                </div>
-            </div>
+                    </ol>
+                </section>
+            </main>
 
-            {/* CTA Section */}
-            <div style={{
-                padding: '100px 24px',
-                background: '#1E293B',
-                textAlign: 'center'
-            }}>
-                <div style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '12px',
-                    marginBottom: '24px'
-                }}>
-                    <Award size={40} color="#6366F1" />
-                </div>
-                <h2 style={{
-                    fontSize: '32px',
-                    fontWeight: 700,
-                    color: '#F8FAFC',
-                    marginBottom: '16px'
-                }}>
-                    Ready to start playing?
-                </h2>
-                <p style={{
-                    fontSize: '18px',
-                    color: '#94A3B8',
-                    marginBottom: '32px'
-                }}>
-                    Join hundreds of badminton players already using Goodminton.
-                </p>
-                <button
-                    onClick={() => navigate('/auth')}
-                    style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '10px',
-                        padding: '18px 40px',
-                        background: 'linear-gradient(135deg, #6366F1, #4F46E5)',
-                        border: 'none',
-                        borderRadius: '14px',
-                        color: 'white',
-                        fontSize: '16px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        boxShadow: '0 20px 40px rgba(99, 102, 241, 0.4)'
-                    }}
-                >
-                    Create Free Account
-                    <ChevronRight size={20} />
-                </button>
-            </div>
-
-            {/* Footer */}
-            <footer style={{
-                padding: '40px 24px',
-                background: '#0F172A',
-                textAlign: 'center',
-                borderTop: '1px solid rgba(255, 255, 255, 0.05)'
-            }}>
-                <p style={{ fontSize: '14px', color: '#64748B' }}>
-                    🏸 Made with ❤️ for badminton enthusiasts
-                </p>
-            </footer>
-
-            <style>{`
-                @keyframes bounce {
-                    0%, 100% { transform: translateX(-50%) translateY(0); }
-                    50% { transform: translateX(-50%) translateY(10px); }
-                }
-                @keyframes scrollDot {
-                    0%, 100% { opacity: 1; transform: translateY(0); }
-                    50% { opacity: 0.5; transform: translateY(6px); }
-                }
-            `}</style>
+            <footer className="land-foot">Goodminton · {year}</footer>
         </div>
     );
 };

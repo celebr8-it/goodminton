@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { Info } from 'lucide-react';
+import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../lib/AuthContext';
 import { ArrowLeft, Users, Loader2 } from 'lucide-react';
 import ScoringFormatPicker from '../components/ScoringFormatPicker';
@@ -16,6 +18,7 @@ const CreateMatch = () => {
     const [teams, setTeams] = useState([]);
     const [loading, setLoading] = useState(true);
     const [creating, setCreating] = useState(false);
+    const [formError, setFormError] = useState(null);
 
     const [teamAId, setTeamAId] = useState('');
     const [teamBId, setTeamBId] = useState('');
@@ -55,7 +58,7 @@ const CreateMatch = () => {
         e.preventDefault();
         if (!teamAId || !teamBId) return;
         if (teamAId === teamBId) {
-            alert('Please select different teams');
+            setFormError('Pick two different teams.');
             return;
         }
 
@@ -72,7 +75,7 @@ const CreateMatch = () => {
             navigate(`/matches/${match.id}`);
         } catch (err) {
             console.error('Error creating match:', err);
-            alert(err.message || 'Failed to create match');
+            setFormError(err.message || 'Couldn’t create the match. Try again.');
         } finally {
             setCreating(false);
         }
@@ -80,30 +83,21 @@ const CreateMatch = () => {
 
     if (loading) {
         return (
-            <div style={{ display: 'flex', justifyContent: 'center', padding: '40px' }}>
-                <Loader2 className="animate-spin" size={32} style={{ color: 'var(--accent-primary)' }} />
-            </div>
+            <LoadingSpinner />
         );
     }
 
     return (
         <div>
-            <button onClick={() => navigate(`/groups/${groupId}`)} className="btn-secondary" style={{ marginBottom: '24px' }}>
+            <button onClick={() => navigate(`/groups/${groupId}`)} className="back-button">
                 <ArrowLeft size={18} />
-                Back to Group
+                Back to {group?.name || 'group'}
             </button>
 
-            <div className="card">
+            <div className="card" style={{ maxWidth: '560px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '24px' }}>
-                    <div style={{
-                        padding: '12px',
-                        borderRadius: '12px',
-                        backgroundColor: 'rgba(79, 70, 229, 0.1)'
-                    }}>
-                        <Users size={28} style={{ color: 'var(--accent-primary)' }} />
-                    </div>
                     <div>
-                        <h1 style={{ fontSize: '22px', fontWeight: 700, marginBottom: '4px', color: 'var(--text-primary)' }}>
+                        <h1 className="page-title" style={{ fontSize: 'clamp(26px, 4.5vw, 34px)' }}>
                             Create Standalone Match
                         </h1>
                         <p style={{ fontSize: '14px', color: 'var(--text-muted)' }}>
@@ -158,21 +152,18 @@ const CreateMatch = () => {
                         <ScoringFormatPicker value={format} onChange={setFormat} />
                     </div>
 
-                    <div style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '12px',
-                        padding: '16px',
-                        borderRadius: '12px',
-                        backgroundColor: 'rgba(79, 70, 229, 0.05)',
-                        marginBottom: '24px'
-                    }}>
-                        <span style={{ fontSize: '20px' }}>ℹ️</span>
-                        <span style={{ fontSize: '14px', color: 'var(--text-muted)' }}>
+                    <div className="notice" style={{ color: 'var(--form)', background: 'var(--form-soft)', marginBottom: '24px' }}>
+                        <Info size={18} style={{ flexShrink: 0 }} aria-hidden="true" />
+                        <span>
                             This will be a standalone match (not part of any tournament).
                         </span>
                     </div>
 
+                    {formError && (
+                        <div className="notice notice-error" role="alert" style={{ marginBottom: '16px' }}>
+                            <span>{formError}</span>
+                        </div>
+                    )}
                     <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', paddingTop: '20px', borderTop: '1px solid var(--border-color)' }}>
                         <button type="button" onClick={() => navigate(`/groups/${groupId}`)} className="btn-secondary">
                             Cancel

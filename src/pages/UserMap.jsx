@@ -93,13 +93,13 @@ const UserMap = () => {
                     </div>
 
                     {error && (
-                        <div style={{ color: '#EF4444', fontSize: '14px', marginBottom: '16px' }}>
+                        <div style={{ color: 'var(--umpire)', fontSize: '14px', marginBottom: '16px' }}>
                             {error}
                         </div>
                     )}
                     
                     {success && (
-                        <div style={{ color: '#10B981', fontSize: '14px', marginBottom: '16px' }}>
+                        <div style={{ color: 'var(--mint-ink)', fontSize: '14px', marginBottom: '16px' }}>
                             {success}
                         </div>
                     )}

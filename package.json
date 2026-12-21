@@ -7,9 +7,13 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test": "node --test \"src/**/*.test.js\"",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/fredoka": "^5.3.1",
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/kalam": "^5.3.1",
     "@supabase/supabase-js": "^2.91.1",
     "clsx": "^2.1.1",
     "framer-motion": "^12.29.0",

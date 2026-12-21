@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { Info } from 'lucide-react';
+import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../lib/AuthContext';
 import { GroupService } from '../services/GroupService';
 import { TournamentService } from '../services/TournamentService';
@@ -15,6 +17,7 @@ const CreateTournament = () => {
     const [members, setMembers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [creating, setCreating] = useState(false);
+    const [formError, setFormError] = useState(null);
 
     const [tournamentName, setTournamentName] = useState('');
     const [format, setFormat] = useState(DEFAULT_FORMAT);
@@ -53,18 +56,14 @@ const CreateTournament = () => {
             navigate(`/tournaments/${tournament.id}`);
         } catch (err) {
             console.error('Error creating tournament:', err);
-            alert(err.message || 'Failed to create tournament');
+            setFormError(err.message || 'Couldn’t create the tournament. Try again.');
         } finally {
             setCreating(false);
         }
     };
 
     if (loading) {
-        return (
-            <div style={{ display: 'flex', justifyContent: 'center', padding: '80px 0' }}>
-                <Loader2 className="animate-spin" size={36} style={{ color: 'var(--accent-primary)' }} />
-            </div>
-        );
+        return <LoadingSpinner />;
     }
 
     return (
@@ -78,15 +77,8 @@ const CreateTournament = () => {
             {/* Form Card */}
             <div className="card" style={{ maxWidth: '560px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '24px', paddingBottom: '24px', borderBottom: '1px solid var(--border-color)' }}>
-                    <div style={{
-                        padding: '16px',
-                        borderRadius: '14px',
-                        backgroundColor: 'rgba(79, 70, 229, 0.1)'
-                    }}>
-                        <Trophy size={28} style={{ color: 'var(--accent-primary)' }} />
-                    </div>
                     <div>
-                        <h1 style={{ fontSize: '22px', fontWeight: 700, marginBottom: '4px', color: 'var(--text-primary)' }}>
+                        <h1 className="page-title" style={{ fontSize: 'clamp(26px, 4.5vw, 34px)' }}>
                             Create Tournament
                         </h1>
                         <p style={{ fontSize: '14px', color: 'var(--text-muted)' }}>
@@ -117,21 +109,18 @@ const CreateTournament = () => {
                         <ScoringFormatPicker value={format} onChange={setFormat} />
                     </div>
 
-                    <div style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '12px',
-                        padding: '16px',
-                        borderRadius: '12px',
-                        backgroundColor: 'rgba(79, 70, 229, 0.05)',
-                        marginBottom: '24px'
-                    }}>
-                        <span style={{ fontSize: '20px' }}>👥</span>
-                        <span style={{ fontSize: '14px', color: 'var(--text-muted)' }}>
+                    <div className="notice" style={{ color: 'var(--form)', background: 'var(--form-soft)', marginBottom: '24px' }}>
+                        <Info size={18} style={{ flexShrink: 0 }} aria-hidden="true" />
+                        <span>
                             {members.length} members available for team generation
                         </span>
                     </div>
 
+                    {formError && (
+                        <div className="notice notice-error" role="alert" style={{ marginBottom: '16px' }}>
+                            <span>{formError}</span>
+                        </div>
+                    )}
                     <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', paddingTop: '20px', borderTop: '1px solid var(--border-color)' }}>
                         <button type="button" onClick={() => navigate(`/groups/${groupId}`)} className="btn-secondary">
                             Cancel

@@ -1,21 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { useAuth } from '../lib/AuthContext';
-import { Plus, Users, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
+import { Plus, Users, Loader2, Crown, ChevronRight } from 'lucide-react';
+import { useAuth } from '../lib/AuthContext';
 import Modal, { ModalFooter } from '../components/Modal';
+import LoadingSpinner from '../components/LoadingSpinner';
+import EmptyState from '../components/EmptyState';
+import PlayerMark from '../components/ui/PlayerMark';
 import { GroupService } from '../services/GroupService';
+import { EASE_OUT, staggerDelay } from '../lib/motion';
 
 const Groups = () => {
     const { user } = useAuth();
+    const reduce = useReducedMotion();
     const [groups, setGroups] = useState([]);
     const [loading, setLoading] = useState(true);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [newGroupName, setNewGroupName] = useState('');
     const [creating, setCreating] = useState(false);
-
-    useEffect(() => {
-        fetchGroups();
-    }, [user]);
+    const [createError, setCreateError] = useState(null);
 
     const fetchGroups = async () => {
         if (!user) return;
@@ -29,171 +32,121 @@ const Groups = () => {
         }
     };
 
+    useEffect(() => {
+        fetchGroups();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user]);
+
     const handleCreateGroup = async (e) => {
         e.preventDefault();
         if (!newGroupName.trim()) return;
         setCreating(true);
-
+        setCreateError(null);
         try {
-            await GroupService.createGroup(user.id, newGroupName);
+            await GroupService.createGroup(user.id, newGroupName.trim());
             setNewGroupName('');
             setShowCreateModal(false);
             fetchGroups();
         } catch (err) {
             console.error('Error creating group:', err);
-            alert('Failed to create group');
+            setCreateError(err.message || 'Couldn’t create the group. Try again.');
         } finally {
             setCreating(false);
         }
     };
 
+    const openCreate = () => {
+        setCreateError(null);
+        setShowCreateModal(true);
+    };
+
     return (
         <div>
-            {/* Header */}
-            <div className="header-row">
+            <div className="page-head">
                 <div>
-                    <h1 className="page-title">My Groups</h1>
-                    <p className="page-subtitle">Manage your badminton circles</p>
+                    <h1 className="page-title">Groups</h1>
+                    <p className="page-subtitle">Your badminton circles. Tournaments and members live here.</p>
                 </div>
-                <button
-                    onClick={() => setShowCreateModal(true)}
-                    className="btn-primary"
-                >
-                    <Plus size={18} />
-                    New Group
+                <button onClick={openCreate} className="btn-primary">
+                    <Plus size={18} /> New group
                 </button>
             </div>
 
-            {/* Content */}
             {loading ? (
-                <div style={{ display: 'flex', justifyContent: 'center', padding: '80px 0' }}>
-                    <Loader2 className="animate-spin" size={36} style={{ color: 'var(--accent-primary)' }} />
-                </div>
+                <LoadingSpinner label="Fetching groups…" />
             ) : groups.length === 0 ? (
-                <div className="card empty-state">
-                    <Users size={56} className="empty-state-icon" style={{ color: 'var(--accent-primary)' }} />
-                    <h3 style={{ fontSize: '20px', fontWeight: 600, marginBottom: '8px', color: 'var(--text-primary)' }}>
-                        No groups yet
-                    </h3>
-                    <p style={{ marginBottom: '24px', maxWidth: '300px', marginLeft: 'auto', marginRight: 'auto' }}>
-                        Create a group to start organizing tournaments with your friends.
-                    </p>
-                    <button
-                        onClick={() => setShowCreateModal(true)}
-                        className="btn-primary"
-                    >
-                        <Plus size={18} />
-                        Create your first group
-                    </button>
+                <div className="card">
+                    <EmptyState
+                        icon={Users}
+                        title="No groups yet"
+                        description="Create a group, share the join code, and start organising tournaments."
+                        action={
+                            <button onClick={openCreate} className="btn-primary">
+                                <Plus size={18} /> Create your first group
+                            </button>
+                        }
+                    />
                 </div>
             ) : (
                 <div className="grid-3">
-                    {groups.map((item) => (
-                        <Link
+                    {groups.map((item, i) => (
+                        <motion.div
                             key={item.groups.id}
-                            to={`/groups/${item.groups.id}`}
-                            className="card card-hover"
-                            style={{ textDecoration: 'none', display: 'block' }}
+                            initial={reduce ? false : { opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.4, ease: EASE_OUT, delay: staggerDelay(i, 0.05) }}
                         >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '16px' }}>
-                                <div className="avatar avatar-lg">
-                                    {item.groups.image_url ? (
-                                        <img src={item.groups.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
-                                    ) : (
-                                        item.groups.name.charAt(0).toUpperCase()
-                                    )}
-                                </div>
+                            <Link to={`/groups/${item.groups.id}`} className="card card-hover group-card">
+                                {item.groups.image_url ? (
+                                    <img src={item.groups.image_url} alt="" className="group-card-img" />
+                                ) : (
+                                    <PlayerMark id={item.groups.id} name={item.groups.name} size={48} />
+                                )}
                                 <div style={{ flex: 1, minWidth: 0 }}>
-                                    <h3 style={{
-                                        fontSize: '16px',
-                                        fontWeight: 600,
-                                        color: 'var(--text-primary)',
-                                        marginBottom: '4px',
-                                        whiteSpace: 'nowrap',
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis'
-                                    }}>
-                                        {item.groups.name}
-                                    </h3>
-                                    <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-                                        {item.role === 'admin' ? '👑 Admin' : 'Member'}
+                                    <h3 className="group-card-name">{item.groups.name}</h3>
+                                    <p className="group-card-role">
+                                        {item.role === 'admin' ? (
+                                            <>
+                                                <Crown size={13} aria-hidden="true" /> Admin
+                                            </>
+                                        ) : (
+                                            'Member'
+                                        )}
                                     </p>
                                 </div>
-                            </div>
-                            <div style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                paddingTop: '12px',
-                                borderTop: '1px solid var(--border-color)'
-                            }}>
-                                <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>View details</span>
-                                <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--text-muted)' }}>
-                                    <path d="M9 5l7 7-7 7" />
-                                </svg>
-                            </div>
-                        </Link>
+                                <ChevronRight size={18} style={{ color: 'var(--ink-3)', flexShrink: 0 }} aria-hidden="true" />
+                            </Link>
+                        </motion.div>
                     ))}
                 </div>
             )}
 
-            {/* Create Group Modal */}
-            <Modal
-                isOpen={showCreateModal}
-                onClose={() => setShowCreateModal(false)}
-                title="Create New Group"
-                description="Start organizing tournaments with friends"
-                size="md"
-            >
+            <Modal isOpen={showCreateModal} onClose={() => setShowCreateModal(false)} title="New group" description="Name it something the group will recognise.">
                 <form onSubmit={handleCreateGroup}>
-                    <div style={{ marginBottom: '20px' }}>
-                        <label style={{
-                            display: 'block',
-                            fontSize: '14px',
-                            fontWeight: 600,
-                            marginBottom: '8px',
-                            color: 'var(--text-primary)'
-                        }}>
-                            Group Name
-                        </label>
-                        <input
-                            autoFocus
-                            type="text"
-                            placeholder="e.g., Weekend Warriors"
-                            className="input-field"
-                            value={newGroupName}
-                            onChange={(e) => setNewGroupName(e.target.value)}
-                            maxLength={50}
-                        />
-                        <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px' }}>
-                            Choose a memorable name for your badminton group
-                        </p>
-                    </div>
-
+                    <label className="field-label" htmlFor="group-name">
+                        Group name
+                    </label>
+                    <input
+                        id="group-name"
+                        type="text"
+                        placeholder="e.g. Thursday Smashers"
+                        className="input-field"
+                        value={newGroupName}
+                        onChange={(e) => setNewGroupName(e.target.value)}
+                        maxLength={50}
+                    />
+                    {createError && (
+                        <div className="notice notice-error" style={{ marginTop: 12 }}>
+                            <span>{createError}</span>
+                        </div>
+                    )}
                     <ModalFooter>
-                        <button
-                            type="button"
-                            onClick={() => setShowCreateModal(false)}
-                            className="btn-secondary"
-                        >
+                        <button type="button" onClick={() => setShowCreateModal(false)} className="btn-secondary">
                             Cancel
                         </button>
-                        <button
-                            type="submit"
-                            disabled={creating || !newGroupName.trim()}
-                            className="btn-primary"
-                        >
-                            {creating ? (
-                                <>
-                                    <Loader2 className="animate-spin" size={16} />
-                                    Creating...
-                                </>
-                            ) : (
-                                <>
-                                    <Plus size={16} />
-                                    Create Group
-                                </>
-                            )}
+                        <button type="submit" disabled={creating || !newGroupName.trim()} className="btn-primary">
+                            {creating ? <Loader2 className="animate-spin" size={16} /> : <Plus size={16} />}
+                            {creating ? 'Creating…' : 'Create group'}
                         </button>
                     </ModalFooter>
                 </form>

@@ -1,143 +1,168 @@
-import React from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { Trophy, Users, Home, Moon, Sun, LogOut, Map } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, Outlet, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { Moon, Sun, LogOut, ChevronDown } from 'lucide-react';
 import { useTheme } from '../lib/ThemeContext';
 import { useAuth } from '../lib/AuthContext';
 import { supabase } from '../lib/supabase';
 import { UserService } from '../services/UserService';
+import { NAV_ITEMS, MENU_ITEMS, ADMIN_MENU_ITEMS, isActive } from '../lib/navigation';
+import { EASE_OUT } from '../lib/motion';
 import GoodmintonLogo from './GoodmintonLogo';
+import PlayerMark from './ui/PlayerMark';
 
-const Layout = ({ children }) => {
+const markerSpring = { type: 'spring', duration: 0.42, bounce: 0.16 };
+
+function AccountMenu({ user, isAdmin }) {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    const reduce = useReducedMotion();
+    const name = user?.email?.split('@')[0] || 'You';
+    const items = isAdmin ? [...MENU_ITEMS, ...ADMIN_MENU_ITEMS] : MENU_ITEMS;
+
+    // close on outside click and Escape
+    useEffect(() => {
+        if (!open) return undefined;
+        const onDown = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        const onKey = (e) => {
+            if (e.key === 'Escape') setOpen(false);
+        };
+        document.addEventListener('pointerdown', onDown);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('pointerdown', onDown);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [open]);
+
+    return (
+        <div ref={ref} style={{ position: 'relative' }}>
+            <button
+                type="button"
+                className="account-btn"
+                aria-haspopup="menu"
+                aria-expanded={open}
+                onClick={() => setOpen((v) => !v)}
+                title={user?.email}
+            >
+                <PlayerMark id={user?.id} name={name} size={32} />
+                <span className="account-btn-name">{name}</span>
+                <ChevronDown size={15} aria-hidden="true" />
+            </button>
+            <AnimatePresence>
+                {open && (
+                    <motion.div
+                        className="menu"
+                        role="menu"
+                        initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: -4 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.97, transition: { duration: 0.12 } }}
+                        transition={{ duration: 0.18, ease: EASE_OUT }}
+                    >
+                        <div className="menu-head">
+                            <strong>{name}</strong>
+                            <span>{user?.email}</span>
+                        </div>
+                        {items.map((item) => {
+                            const Icon = item.icon;
+                            return (
+                                <Link key={item.to} to={item.to} className="menu-item" role="menuitem" onClick={() => setOpen(false)}>
+                                    <Icon size={17} aria-hidden="true" />
+                                    {item.label}
+                                    {item.note && <small>{item.note}</small>}
+                                </Link>
+                            );
+                        })}
+                        <button type="button" className="menu-item" role="menuitem" onClick={() => supabase.auth.signOut()}>
+                            <LogOut size={17} aria-hidden="true" />
+                            Sign out
+                        </button>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+        </div>
+    );
+}
+
+const Layout = () => {
     const location = useLocation();
     const { theme, toggleTheme } = useTheme();
     const { user } = useAuth();
-
-    const navItems = [
-        { icon: Home, label: 'Home', path: '/' },
-        { icon: Users, label: 'Groups', path: '/groups' },
-        { icon: Trophy, label: 'Tournaments', path: '/tournaments' },
-    ];
-
-    if (UserService.isAdmin(user)) {
-        navItems.push({ icon: Map, label: 'Users', path: '/user-map' });
-    }
-
-    const handleLogout = async () => {
-        await supabase.auth.signOut();
-    };
+    const reduce = useReducedMotion();
+    const isAdmin = UserService.isAdmin(user);
+    const tabs = NAV_ITEMS.filter((item) => item.tab);
 
     return (
-        <div className="min-h-screen" style={{ backgroundColor: 'var(--bg-primary)' }}>
-            {/* Header */}
-            <header style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderBottom: '1px solid var(--border-color)',
-                position: 'sticky',
-                top: 0,
-                zIndex: 40
-            }}>
-                <div style={{
-                    maxWidth: '1024px',
-                    margin: '0 auto',
-                    padding: '12px 20px',
-                    display: 'flex',
-                    gap: '12px',
-                    alignItems: 'center',
-                    justifyContent: 'space-between'
-                }}>
-                    <Link to="/" style={{ minWidth: 0 }}>
+        <div className="shell">
+            <header className="shell-header">
+                <div className="shell-header-inner">
+                    <Link to="/home" className="shell-logo" aria-label="Goodminton home">
                         <GoodmintonLogo dark={theme === 'dark'} />
                     </Link>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                    <nav className="shell-nav" aria-label="Main">
+                        {NAV_ITEMS.map((item) => {
+                            const active = isActive(item, location.pathname);
+                            return (
+                                <Link key={item.to} to={item.to} className="nav-link" aria-current={active ? 'page' : undefined}>
+                                    {active && (
+                                        <motion.span
+                                            layoutId={reduce ? undefined : 'nav-marker-desktop'}
+                                            className="nav-marker"
+                                            transition={markerSpring}
+                                        />
+                                    )}
+                                    {item.label}
+                                </Link>
+                            );
+                        })}
+                    </nav>
+
+                    <div className="shell-actions">
                         <button
+                            type="button"
                             onClick={toggleTheme}
-                            style={{
-                                padding: '10px',
-                                borderRadius: '10px',
-                                border: 'none',
-                                background: 'transparent',
-                                cursor: 'pointer',
-                                color: 'var(--text-muted)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center'
-                            }}
-                            title={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+                            className="icon-btn icon-btn-ghost"
+                            aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
+                            title={theme === 'light' ? 'Lights off' : 'Lights on'}
                         >
-                            {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
+                            {theme === 'light' ? <Moon size={19} /> : <Sun size={19} />}
                         </button>
-
-                        <div className="avatar avatar-sm">
-                            {user?.email?.charAt(0).toUpperCase() || 'U'}
-                        </div>
-
-                        <button
-                            onClick={handleLogout}
-                            style={{
-                                padding: '10px',
-                                borderRadius: '10px',
-                                border: 'none',
-                                background: 'transparent',
-                                cursor: 'pointer',
-                                color: 'var(--text-muted)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center'
-                            }}
-                            title="Logout"
-                        >
-                            <LogOut size={20} />
-                        </button>
+                        <AccountMenu user={user} isAdmin={isAdmin} />
                     </div>
                 </div>
             </header>
 
-            {/* Main Content */}
-            <main style={{
-                maxWidth: '1024px',
-                margin: '0 auto',
-                padding: '24px 20px 120px 20px'
-            }}>
-                {children}
+            <main className="shell-main">
+                <motion.div
+                    key={location.pathname}
+                    initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.32, ease: EASE_OUT }}
+                >
+                    <Outlet />
+                </motion.div>
             </main>
 
-            {/* Bottom Navigation - Mobile */}
-            <nav className="md:hidden" style={{
-                position: 'fixed',
-                bottom: 0,
-                left: 0,
-                right: 0,
-                zIndex: 50,
-                backgroundColor: 'var(--bg-surface)',
-                borderTop: '1px solid var(--border-color)',
-                padding: '8px 16px 12px 16px'
-            }}>
-                <div style={{ display: 'flex', justifyContent: 'space-around', alignItems: 'center' }}>
-                    {navItems.map((item) => {
-                        const isActive = location.pathname === item.path ||
-                            (item.path === '/groups' && location.pathname.startsWith('/groups'));
+            <nav className="tabbar" aria-label="Main">
+                <div className="tabbar-inner">
+                    {tabs.map((item) => {
+                        const active =
+                            isActive(item, location.pathname) || (item.to === '/leaderboard' && location.pathname.startsWith('/titles'));
                         const Icon = item.icon;
-
                         return (
-                            <Link
-                                key={item.path}
-                                to={item.path}
-                                style={{
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    alignItems: 'center',
-                                    gap: '4px',
-                                    padding: '8px 20px',
-                                    borderRadius: '12px',
-                                    textDecoration: 'none',
-                                    color: isActive ? 'var(--accent-primary)' : 'var(--text-muted)',
-                                    backgroundColor: isActive ? 'rgba(79, 70, 229, 0.1)' : 'transparent',
-                                    transition: 'all 0.2s'
-                                }}
-                            >
-                                <Icon size={22} strokeWidth={isActive ? 2.5 : 2} />
-                                <span style={{ fontSize: '11px', fontWeight: 600 }}>{item.label}</span>
+                            <Link key={item.to} to={item.to} className="tabbar-link" aria-current={active ? 'page' : undefined}>
+                                {active && (
+                                    <motion.span
+                                        layoutId={reduce ? undefined : 'nav-marker-mobile'}
+                                        className="nav-marker"
+                                        transition={markerSpring}
+                                    />
+                                )}
+                                <Icon size={21} strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" />
+                                <span>{item.label}</span>
                             </Link>
                         );
                     })}

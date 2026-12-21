@@ -33,6 +33,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import EmptyState from '../components/EmptyState';
 import MatchCard from '../components/MatchCard';
 import TeamBuilder from '../components/TeamBuilder';
+import { UmpireCircle } from '../components/ui/Marks';
 import { TOURNAMENT_STATUS } from '../lib/constants';
 import { formatShortLabel } from '../lib/scoringFormat';
 import { autoTeamName, firstName, playerDisplayName, teamPlayers } from '../lib/names';
@@ -328,15 +329,10 @@ const TournamentDetailPage = () => {
 
         if (isCompleted && championTeam) {
             return (
-                <div className="card section-gap" style={{
-                    padding: '20px',
-                    textAlign: 'center',
-                    background: 'linear-gradient(135deg, color-mix(in srgb, #F59E0B 18%, var(--bg-surface)), var(--bg-surface))'
-                }}>
-                    <Trophy size={40} style={{ color: '#F59E0B', margin: '0 auto 8px' }} />
+                <div className="card section-gap champion-card">
                     <div className="eyebrow">Champions</div>
-                    <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-primary)', marginTop: '4px' }}>
-                        {championTeam.name}
+                    <div className="champion-name">
+                        <UmpireCircle delay={0.25}>{championTeam.name}</UmpireCircle>
                     </div>
                     <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
                         {teamPlayers(championTeam).map(playerDisplayName).join(' & ')}
@@ -543,7 +539,7 @@ const TournamentDetailPage = () => {
                                         <td>
                                             <div style={{ fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                                                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.team.name}</span>
-                                                {s.team.id === phase.championTeamId && <Trophy size={14} style={{ color: '#F59E0B', flexShrink: 0 }} />}
+                                                {s.team.id === phase.championTeamId && <Trophy size={14} style={{ color: 'var(--umpire)', flexShrink: 0 }} aria-label="Champions" />}
                                                 {qualified && s.team.id !== phase.championTeamId && (
                                                     <span className="badge badge-success" style={{ padding: '1px 6px', fontSize: '10px' }}>Q</span>
                                                 )}
@@ -697,10 +693,10 @@ const TournamentDetailPage = () => {
     const playoffEliminated = playoffSize ? standings.slice(playoffSize) : [];
 
     const statusBadge = isCompleted
-        ? <span className="badge badge-success">✓ Completed</span>
+        ? <span className="badge badge-success">Completed</span>
         : isActive
-            ? <span className="badge badge-primary">{phase.hasPlayoffs ? '▶ Playoffs' : '▶ League'}</span>
-            : <span className="badge badge-draft">○ Draft</span>;
+            ? <span className="badge badge-live">{phase.hasPlayoffs ? 'Playoffs' : 'League'}</span>
+            : <span className="badge badge-draft">Draft</span>;
 
     return (
         <div style={{ maxWidth: '720px', margin: '0 auto' }}>
@@ -713,7 +709,7 @@ const TournamentDetailPage = () => {
             <div className="card" style={{ padding: '16px', marginBottom: '16px' }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                        <h1 style={{ fontSize: '22px', fontWeight: 800, lineHeight: 1.2, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(30px, 5.5vw, 44px)', fontWeight: 540, lineHeight: 1.02, letterSpacing: '-0.025em', color: 'var(--ink)', overflowWrap: 'anywhere' }}>
                             {tournament.name}
                         </h1>
                         <p style={{ color: 'var(--text-muted)', fontSize: '13px', marginTop: '4px' }}>
@@ -972,8 +968,7 @@ const TournamentDetailPage = () => {
                     <button
                         onClick={handleDeleteTournament}
                         disabled={deleting}
-                        className="btn-primary"
-                        style={{ background: 'var(--danger-color)', boxShadow: 'none' }}
+                        className="btn-primary btn-danger"
                     >
                         {deleting ? <Loader2 className="animate-spin" size={16} /> : <Trash2 size={16} />}
                         {deleting ? 'Deleting…' : 'Delete'}

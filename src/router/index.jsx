@@ -1,7 +1,8 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { useAuth } from '../lib/AuthContext';
+import { UserService } from '../services/UserService';
 
 import LandingPage from '../pages/LandingPage';
 import AuthPage from '../pages/Auth';
@@ -14,162 +15,69 @@ import Tournaments from '../pages/Tournaments';
 import TournamentDetail from '../pages/TournamentDetailNew';
 import MatchDetail from '../pages/MatchDetail';
 import UserMap from '../pages/UserMap';
-import { UserService } from '../services/UserService';
+import RecapGallery from '../pages/RecapGallery';
+import RecapStory from '../pages/RecapStory';
+import Leaderboard from '../pages/Leaderboard';
+import PlayerProfile from '../pages/PlayerProfile';
+import Titles from '../pages/Titles';
+import Versus from '../pages/Versus';
 
-/**
- * Protected Route Wrapper
- * Redirects to /auth if user is not authenticated
- */
-const ProtectedRoute = ({ children }) => {
+/** Signed-in only; renders its child routes. */
+const RequireAuth = () => {
     const { user } = useAuth();
-
-    if (!user) {
-        return <Navigate to="/auth" replace />;
-    }
-
-    return <Layout>{children}</Layout>;
+    if (!user) return <Navigate to="/auth" replace />;
+    return <Outlet />;
 };
 
-/**
- * Admin Route Wrapper
- * Redirects to /home if user is not an admin
- */
-const AdminRoute = ({ children }) => {
+/** Admin only. */
+const RequireAdmin = () => {
     const { user } = useAuth();
-
-    if (!user || !UserService.isAdmin(user)) {
-        return <Navigate to="/home" replace />;
-    }
-
-    return <Layout>{children}</Layout>;
+    if (!UserService.isAdmin(user)) return <Navigate to="/home" replace />;
+    return <Outlet />;
 };
 
-/**
- * Public Route Wrapper
- * Redirects to /home if user is already authenticated
- */
-const PublicRoute = ({ children }) => {
+/** Signed-out only; signed-in visitors go straight to /home. */
+const PublicOnly = ({ children }) => {
     const { user } = useAuth();
-
-    if (user) {
-        return <Navigate to="/home" replace />;
-    }
-
+    if (user) return <Navigate to="/home" replace />;
     return children;
 };
 
-/**
- * App Router Configuration
- * Defines all application routes
- */
 function AppRouter() {
     return (
         <Routes>
-            {/* Public Routes - Redirect to /home if authenticated */}
-            <Route
-                path="/"
-                element={
-                    <PublicRoute>
-                        <LandingPage />
-                    </PublicRoute>
-                }
-            />
-            <Route
-                path="/auth"
-                element={
-                    <PublicRoute>
-                        <AuthPage />
-                    </PublicRoute>
-                }
-            />
+            <Route path="/" element={<PublicOnly><LandingPage /></PublicOnly>} />
+            <Route path="/auth" element={<PublicOnly><AuthPage /></PublicOnly>} />
 
-            {/* Protected Routes - Require authentication */}
-            <Route
-                path="/home"
-                element={
-                    <ProtectedRoute>
-                        <Home />
-                    </ProtectedRoute>
-                }
-            />
+            <Route element={<RequireAuth />}>
+                {/* Full-screen story, no app chrome */}
+                <Route path="/recap/:playerId" element={<RecapStory />} />
 
-            {/* Group Routes */}
-            <Route
-                path="/groups"
-                element={
-                    <ProtectedRoute>
-                        <Groups />
-                    </ProtectedRoute>
-                }
-            />
-            <Route
-                path="/groups/:groupId"
-                element={
-                    <ProtectedRoute>
-                        <GroupDetail />
-                    </ProtectedRoute>
-                }
-            />
-            <Route
-                path="/groups/:groupId/create-tournament"
-                element={
-                    <ProtectedRoute>
-                        <CreateTournament />
-                    </ProtectedRoute>
-                }
-            />
-            <Route
-                path="/groups/:groupId/create-match"
-                element={
-                    <ProtectedRoute>
-                        <CreateMatch />
-                    </ProtectedRoute>
-                }
-            />
+                {/* Everything else lives inside the shell (header + tabs persist) */}
+                <Route element={<Layout />}>
+                    <Route path="/home" element={<Home />} />
+                    <Route path="/recap" element={<RecapGallery />} />
+                    <Route path="/leaderboard" element={<Leaderboard />} />
+                    <Route path="/titles" element={<Titles />} />
+                    <Route path="/versus" element={<Versus />} />
+                    <Route path="/players/:playerId" element={<PlayerProfile />} />
+                    <Route path="/profile" element={<PlayerProfile />} />
+                    {/* Groups are being phased out; reachable from the account menu only */}
+                    <Route path="/groups" element={<Groups />} />
+                    <Route path="/groups/:groupId" element={<GroupDetail />} />
+                    <Route path="/groups/:groupId/create-tournament" element={<CreateTournament />} />
+                    <Route path="/groups/:groupId/create-match" element={<CreateMatch />} />
+                    <Route path="/tournaments" element={<Tournaments />} />
+                    <Route path="/tournaments/:tournamentId" element={<TournamentDetail />} />
+                    <Route path="/matches/:matchId" element={<MatchDetail />} />
+                    {/* Analytics dashboard goes here, e.g. <Route path="/stats" element={<Stats />} /> */}
+                    <Route element={<RequireAdmin />}>
+                        <Route path="/user-map" element={<UserMap />} />
+                    </Route>
+                </Route>
+            </Route>
 
-            {/* Tournament Routes */}
-            <Route
-                path="/tournaments"
-                element={
-                    <ProtectedRoute>
-                        <Tournaments />
-                    </ProtectedRoute>
-                }
-            />
-            <Route
-                path="/tournaments/:tournamentId"
-                element={
-                    <ProtectedRoute>
-                        <TournamentDetail />
-                    </ProtectedRoute>
-                }
-            />
-
-            {/* Match Routes */}
-            <Route
-                path="/matches/:matchId"
-                element={
-                    <ProtectedRoute>
-                        <MatchDetail />
-                    </ProtectedRoute>
-                }
-            />
-
-            {/* Admin Routes */}
-            <Route
-                path="/user-map"
-                element={
-                    <AdminRoute>
-                        <UserMap />
-                    </AdminRoute>
-                }
-            />
-
-            {/* 404 - Redirect to home or landing based on auth status */}
-            <Route
-                path="*"
-                element={<Navigate to="/" replace />}
-            />
+            <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
     );
 }
