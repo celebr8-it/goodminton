@@ -161,7 +161,7 @@ function Leaders({ season, meId }) {
 }
 
 const Home = () => {
-    const { user } = useAuth();
+    const { user, playerName } = useAuth();
     const reduce = useReducedMotion();
     const { status, season } = useSeason(RECAP_YEAR);
     const [tournaments, setTournaments] = useState(null);
@@ -177,7 +177,8 @@ const Home = () => {
     }, [user]);
 
     const me = season?.playersById.get(user?.id);
-    const name = me ? firstName(me.name) : user?.email?.split('@')[0];
+    const fullName = me?.name || playerName;
+    const name = fullName ? firstName(fullName) : null;
     const live = tournaments?.filter((t) => t.status === 'active') || [];
     const recent = tournaments?.filter((t) => t.status !== 'active').slice(0, 5) || [];
 
@@ -195,9 +196,10 @@ const Home = () => {
                     </div>
                     <h1 className="home-headline">
                         {greeting()},{' '}
-                        <em>
-                            {name}!
-                            <Doodle shape="underline" className="doodle-under" preserveAspectRatio="none" strokeWidth={4} inView={false} delay={0.45} duration={0.6} />
+                        {/* until the name is known, hold its line so nothing jumps */}
+                        <em style={name ? undefined : { visibility: 'hidden' }}>
+                            {name || 'Player'}!
+                            {name && <Doodle shape="underline" className="doodle-under" preserveAspectRatio="none" strokeWidth={4} inView={false} delay={0.45} duration={0.6} />}
                         </em>
                     </h1>
                 </motion.div>

@@ -613,7 +613,10 @@
   position: relative;
   font-style: normal;
   color: var(--form);
-  white-space: nowrap;
+  /* long names wrap inside the screen instead of running off it */
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .home-headline .doodle-under {

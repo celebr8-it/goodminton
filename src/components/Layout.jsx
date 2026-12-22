@@ -13,11 +13,11 @@ import PlayerMark from './ui/PlayerMark';
 
 const markerSpring = { type: 'spring', duration: 0.42, bounce: 0.16 };
 
-function AccountMenu({ user, isAdmin }) {
+function AccountMenu({ user, playerName, isAdmin }) {
     const [open, setOpen] = useState(false);
     const ref = useRef(null);
     const reduce = useReducedMotion();
-    const name = user?.email?.split('@')[0] || 'You';
+    const name = playerName || '';
     const items = isAdmin ? [...MENU_ITEMS, ...ADMIN_MENU_ITEMS] : MENU_ITEMS;
 
     // close on outside click and Escape
@@ -42,6 +42,7 @@ function AccountMenu({ user, isAdmin }) {
             <button
                 type="button"
                 className="account-btn"
+                aria-label={name ? `Account: ${name}` : 'Account'}
                 aria-haspopup="menu"
                 aria-expanded={open}
                 onClick={() => setOpen((v) => !v)}
@@ -89,7 +90,7 @@ function AccountMenu({ user, isAdmin }) {
 const Layout = () => {
     const location = useLocation();
     const { theme, toggleTheme } = useTheme();
-    const { user } = useAuth();
+    const { user, playerName } = useAuth();
     const reduce = useReducedMotion();
     const isAdmin = UserService.isAdmin(user);
     const tabs = NAV_ITEMS.filter((item) => item.tab);
@@ -130,7 +131,7 @@ const Layout = () => {
                         >
                             {theme === 'light' ? <Moon size={19} /> : <Sun size={19} />}
                         </button>
-                        <AccountMenu user={user} isAdmin={isAdmin} />
+                        <AccountMenu user={user} playerName={playerName} isAdmin={isAdmin} />
                     </div>
                 </div>
             </header>
